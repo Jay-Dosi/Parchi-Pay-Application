@@ -34,7 +34,7 @@ export interface BootstrapPayload {
 
 export async function getBootstrap(
   db: DbAdapter,
-  opts: { llmAssistEnabled: boolean; anthropicApiKey: string; demoRoutesEnabled?: boolean },
+  opts: { llmAssistEnabled: boolean; apiKey?: string; backendUrl?: string; demoRoutesEnabled?: boolean },
 ): Promise<BootstrapPayload> {
   const today = getIstDate();
   const settings = await getSettings(db);
@@ -109,7 +109,8 @@ export async function getBootstrap(
     llm: {
       configured: isLlmConfigured({
         llmAssistEnabled: opts.llmAssistEnabled,
-        anthropicApiKey: opts.anthropicApiKey,
+        apiKey: opts.apiKey,
+        backendUrl: opts.backendUrl,
       }),
     },
     demoRoutesEnabled: opts.demoRoutesEnabled ?? true,

@@ -9,8 +9,9 @@ import {
 } from '@parchi/core';
 import { ConfirmSheet } from '../../src/components/ConfirmSheet';
 import { MandiGuardCard } from '../../src/components/MandiGuardCard';
+import { api } from '../../src/data/api';
 import { DEFAULT_SETTINGS, SEED_FARMERS } from '../../src/data/seed';
-import { getDict } from '../../src/i18n';
+import { getAndroidDict, getDict } from '../../src/i18n';
 import * as Speech from 'expo-speech';
 import { AajScreen } from '../../src/screens/aaj/AajScreen';
 import { AuthScreen } from '../../src/screens/auth/AuthScreen';
@@ -160,7 +161,6 @@ const mockAppState = {
   reloadBootstrap: jest.fn(),
   patchSettings: jest.fn(),
   patchAndroidSettings: jest.fn(),
-  saveAiKey: jest.fn(),
   setRateCard: jest.fn(),
   onFarmerCreated: jest.fn(),
   onFarmerUpdated: jest.fn(),
@@ -709,4 +709,100 @@ describe('Parchi-Pay Component Tests', () => {
       }
     },
   );
+
+  it('calls Gemini 3.5 Flash-Lite first on final STT and falls back offline cleanly on error', async () => {
+    const prevOffline = mockAppState.androidSettings.offlineMic;
+    const prevLlm = mockAppState.llmConfigured;
+    const prevSettings = mockAppState.androidSettings;
+    mockAppState.androidSettings = {
+      ...prevSettings,
+      offlineMic: false,
+      aiAssistEnabled: true,
+      aiModel: 'gemini-3.5-flash-lite',
+      aiAutoParseOnStt: true,
+    } as typeof prevSettings;
+    mockAppState.llmConfigured = true;
+
+    const availSpy = jest.spyOn(ExpoSpeechRecognitionModule, 'isRecognitionAvailable').mockReturnValue(true);
+    const permSpy = jest
+      .spyOn(ExpoSpeechRecognitionModule, 'getPermissionsAsync')
+      .mockResolvedValue({ granted: true, canAskAgain: true } as never);
+    const assistSpy = jest.spyOn(api, 'assistParse').mockResolvedValueOnce({
+      provider: 'gemini',
+      model: 'gemini-3.5-flash-lite',
+      suggestion: {
+        farmerId: 'f_01_ramlal_dep',
+        farmerName: 'रामलाल पाटीदार',
+        village: 'Depalpur',
+        commodity: 'soyabean',
+        quintals: 10,
+        bhavRupees: 4600,
+        deductions: [{ key: 'dharmakanta', action: 'set', basis: 'flat', rate: 100 }],
+      },
+    });
+
+    const listeners: Record<string, (ev?: unknown) => void> = {};
+    const eventHookMock = useSpeechRecognitionEvent as jest.Mock;
+    eventHookMock.mockImplementation((name: string, cb: (ev?: unknown) => void) => {
+      listeners[name] = cb;
+    });
+
+    try {
+      const { getByTestId, findAllByText, findByText, getAllByText } = await render(<AajScreen />);
+      const micBtn = getByTestId('mic-hero-btn');
+      await act(async () => {
+        fireEvent(micBtn, 'pressIn');
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await act(async () => {
+        fireEvent(micBtn, 'pressOut');
+      });
+      await act(async () => {
+        listeners['start']?.();
+        listeners['result']?.({
+          results: [{ transcript: 'रामलाल देपालपुर सोयाबीन 10 क्विंटल भाव 4600 धर्मकांटा 100' }],
+          isFinal: true,
+        });
+        listeners['end']?.();
+      });
+
+      expect(assistSpy).toHaveBeenCalledTimes(1);
+      const aiTags = await findAllByText(`[${getDict('hi').aaj.srcAi}]`);
+      expect(aiTags.length).toBeGreaterThanOrEqual(4);
+      expect(getAllByText('धर्मकांटा').length).toBeGreaterThanOrEqual(1);
+      expect(getAllByText('₹100 flat').length).toBe(1);
+
+      // Now simulate Gemini offline / API error and verify deterministic offline parser fallback
+      assistSpy.mockRejectedValueOnce(new Error('offline'));
+      await act(async () => {
+        fireEvent(micBtn, 'pressIn');
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await act(async () => {
+        fireEvent(micBtn, 'pressOut');
+      });
+      await act(async () => {
+        listeners['start']?.();
+        listeners['result']?.({
+          results: [{ transcript: 'Ramlal Depalpur ka soyabean 12 quintal, bhav 4600, chhanai 6' }],
+          isFinal: true,
+        });
+        listeners['end']?.();
+      });
+
+      expect(await findByText(getAndroidDict('hi').aiOfflineFallback)).toBeTruthy();
+      expect(getAllByText('छनाई / सफाई').length).toBeGreaterThanOrEqual(1);
+      expect(getAllByText('₹6/q').length).toBe(1);
+    } finally {
+      eventHookMock.mockReset();
+      availSpy.mockRestore();
+      permSpy.mockRestore();
+      assistSpy.mockRestore();
+      mockAppState.llmConfigured = prevLlm;
+      mockAppState.androidSettings = prevSettings;
+      mockAppState.androidSettings.offlineMic = prevOffline;
+    }
+  });
 });

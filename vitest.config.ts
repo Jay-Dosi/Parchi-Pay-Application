@@ -19,6 +19,7 @@ export default defineConfig({
       'packages/core/test/**/*.test.ts',
       'apps/mobile/__tests__/data/**/*.test.ts',
       'apps/mobile/__tests__/parity/**/*.test.ts',
+      'apps/server/test/**/*.test.ts',
     ],
     exclude: ['**/node_modules/**', '**/dist/**', 'reference/**'],
     environment: 'node',

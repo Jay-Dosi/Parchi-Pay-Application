@@ -1,4 +1,6 @@
-import type { DeductionOverrideInput, ParseContext, SettlementInputs } from '../types.js';
+import type { DeductionBasis, DeductionOverrideInput, ParseContext, RateCard, SettlementInputs } from '../types.js';
+import { DEFAULT_INDORE_RATE_CARD } from '../ratecard.js';
+import { matchDarHeadAt } from './darDictionary.js';
 import { lookupLatinWithFuzzy } from './fuzzy.js';
 import { DEVANAGARI_KEYWORD_MAP, LATIN_KEYWORD_ENTRIES, type CanonicalKeyword } from './lexicon.js';
 import { tokeniseWithSpans } from './normalise.js';
@@ -25,7 +27,11 @@ export interface CorrectionResult {
   needsClarification?: string;
 }
 
-const HEADS = new Set<CanonicalKeyword>(['hamali', 'tulai', 'aadhat', 'bardana', 'mandi_fee']);
+const WEIGHT_DEDUCTION_BASES = new Set<DeductionBasis>([
+  'per_bag_weight',
+  'percent_of_weight',
+  'flat_weight',
+]);
 
 /**
  * Detect whether an utterance is a voice correction (Flow B).
@@ -110,9 +116,12 @@ export function applyCorrection(
 
   // Scan for target field/head keyword
   let targetKw: CanonicalKeyword | null = null;
+  let targetDarHead: string | null = null;
   let targetIdx = -1;
+  let targetEndIdx = -1;
   let isRemove = false;
 
+  const rateCard: RateCard = ctx.rateCard ?? DEFAULT_INDORE_RATE_CARD;
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i]!;
     if (
@@ -133,16 +142,25 @@ export function applyCorrection(
       }
       continue;
     }
-    const kw = classifyKw(tok.norm);
-    if (kw && (kw === 'bhav' || kw === 'cash' || HEADS.has(kw) || kw === 'quintal' || kw === 'kilo')) {
-      if (targetKw === null) {
+    if (targetKw === null && targetDarHead === null) {
+      const darHit = matchDarHeadAt(tokens, i, rateCard);
+      if (darHit) {
+        targetDarHead = darHit.headKey;
+        targetIdx = i;
+        targetEndIdx = i + darHit.consumed - 1;
+        i += darHit.consumed - 1;
+        continue;
+      }
+      const kw = classifyKw(tok.norm);
+      if (kw && (kw === 'bhav' || kw === 'cash' || kw === 'quintal' || kw === 'kilo')) {
         targetKw = kw;
         targetIdx = i;
+        targetEndIdx = i;
       }
     }
   }
 
-  if (!targetKw) {
+  if (!targetKw && !targetDarHead) {
     return {
       applied: false,
       draft: nextDraft,
@@ -161,13 +179,14 @@ export function applyCorrection(
         messageEn: 'Removed cash advance.',
       };
     }
-    if (HEADS.has(targetKw)) {
-      nextDraft.overrides[targetKw] = { removed: true, source: 'voice' };
+    if (targetDarHead) {
+      nextDraft.overrides[targetDarHead] = { removed: true, source: 'voice' };
+      const headLabel = rateCard.heads.find((h) => h.key === targetDarHead)?.labelHi ?? targetDarHead;
       return {
         applied: true,
         draft: nextDraft,
-        messageHi: `${targetKw} हटा दिया।`,
-        messageEn: `Removed ${targetKw}.`,
+        messageHi: `${headLabel} हटा दिया।`,
+        messageEn: `Removed ${targetDarHead}.`,
       };
     }
   }
@@ -207,6 +226,10 @@ export function applyCorrection(
   // Parse number in the utterance (preferring any replacement number after "nahi"/"नहीं" in self-corrections)
   let numVal: number | null = null;
   let hasPercent = false;
+  let hasQuintal = false;
+  let hasFlat = false;
+  let hasGram = false;
+  let hasKilo = false;
   let sawCorrectionPivot = false;
   for (let i = 0; i < tokens.length; i++) {
     const tNorm = tokens[i]!.norm;
@@ -214,13 +237,19 @@ export function applyCorrection(
       sawCorrectionPivot = true;
       continue;
     }
-    if (i === targetIdx) continue;
+    if (i >= targetIdx && i <= targetEndIdx) continue;
     const parsed = parseNumberPhraseAt(tokens, i);
     if (parsed) {
       if (numVal === null || sawCorrectionPivot) {
         numVal = parsed.value;
-        const after = tokens[i + parsed.consumed];
-        hasPercent = Boolean(after && classifyKw(after.norm) === 'percent');
+        const after1 = tokens[i + parsed.consumed];
+        const after2 = tokens[i + parsed.consumed + 1];
+        const afterNorms = [after1?.norm, after2?.norm].filter(Boolean) as string[];
+        hasPercent = afterNorms.some((n) => n === '%' || classifyKw(n) === 'percent');
+        hasQuintal = afterNorms.some((n) => classifyKw(n) === 'quintal');
+        hasFlat = afterNorms.some((n) => classifyKw(n) === 'flat_unit');
+        hasGram = afterNorms.some((n) => n === 'gram' || n === 'ग्राम' || classifyKw(n) === 'gram_unit');
+        hasKilo = afterNorms.some((n) => classifyKw(n) === 'kilo');
         if (sawCorrectionPivot) break;
       }
       i += parsed.consumed - 1;
@@ -275,22 +304,37 @@ export function applyCorrection(
     };
   }
 
-  if (HEADS.has(targetKw)) {
-    const cardHead = ctx.rateCard.heads.find((h) => h.key === targetKw);
-    const basis = hasPercent ? 'percent_of_gross' : (cardHead?.basis ?? 'per_quintal');
-    const rate = basis === 'percent_of_gross' ? Math.round(numVal * 100) : Math.round(numVal * 100);
-    nextDraft.overrides[targetKw] = {
+  if (targetDarHead) {
+    const cardHead = rateCard.heads.find((h) => h.key === targetDarHead);
+    let basis: DeductionBasis = cardHead?.basis ?? 'per_quintal';
+    if (hasPercent) {
+      basis = basis === 'percent_of_weight' ? 'percent_of_weight' : 'percent_of_gross';
+    } else if (hasQuintal) {
+      basis = 'per_quintal';
+    } else if (hasFlat) {
+      basis = 'flat';
+    } else if (hasGram || (hasKilo && cardHead && WEIGHT_DEDUCTION_BASES.has(cardHead.basis))) {
+      basis = cardHead?.basis === 'per_bag_weight' ? 'per_bag_weight' : 'flat_weight';
+    }
+
+    const rate =
+      basis === 'per_bag_weight' || basis === 'flat_weight'
+        ? Math.round(hasKilo ? numVal * 1000 : numVal)
+        : Math.round(numVal * 100);
+
+    nextDraft.overrides[targetDarHead] = {
       enabled: true,
       basis,
       rate,
       removed: false,
       source: 'voice',
     };
+    const headLabel = cardHead?.labelHi ?? targetDarHead;
     return {
       applied: true,
       draft: nextDraft,
-      messageHi: `${targetKw} बदला।`,
-      messageEn: `Updated ${targetKw}.`,
+      messageHi: `${headLabel} बदला।`,
+      messageEn: `Updated ${targetDarHead}.`,
     };
   }
 

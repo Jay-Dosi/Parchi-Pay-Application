@@ -25,8 +25,12 @@ import { KeyboardAwareScrollView } from '../../components/KeyboardAwareScrollVie
 import { Panel } from '../../components/Panel';
 import { RuledHeader, RuledRow } from '../../components/RuledTable';
 import { api, type AuditLogRow, type DayReportPayload } from '../../data/api';
-import { getStoredAiApiKey } from '../../data/assist';
-import type { AndroidSettings } from '../../data/config';
+import {
+  DEFAULT_GEMINI_MODEL,
+  getConfiguredAiBackendUrl,
+  getConfiguredGeminiApiKey,
+  type AndroidSettings,
+} from '../../data/config';
 import { getAndroidDict, getDict } from '../../i18n';
 import type { HisaabStackParamList, RootTabParamList } from '../../navigation/types';
 import { exportAndShareTextFile } from '../../share/exportFile';
@@ -57,7 +61,6 @@ export function HisaabScreen() {
     reloadBootstrap,
     patchSettings,
     patchAndroidSettings,
-    saveAiKey,
     showToast,
   } = useAppState();
   const { today, settings, rateCard, demoRoutesEnabled } = boot;
@@ -69,7 +72,6 @@ export function HisaabScreen() {
   const [utterances, setUtterances] = useState<Array<{ id: string; at: string; text: string }>>([]);
   const [settingsDraft, setSettingsDraft] = useState<Settings>(settings);
   const [androidDraft, setAndroidDraft] = useState<AndroidSettings>(androidSettings);
-  const [aiKeyInput, setAiKeyInput] = useState('');
   const [busyMsg, setBusyMsg] = useState('');
   const [backupPassphrase, setBackupPassphrase] = useState('');
   const [jurisdiction, setJurisdiction] = useState<JurisdictionConfig>(() =>
@@ -94,7 +96,6 @@ export function HisaabScreen() {
   }, [androidSettings]);
 
   useEffect(() => {
-    void getStoredAiApiKey().then(setAiKeyInput);
     void api.getJurisdictionConfig().then(setJurisdiction).catch(() => {});
     void api.getOnboardingState().then((s) => setOnboardingMode(s.mode)).catch(() => {});
     void api.getTrustedIssuerKeys().then(setIssuerKeys).catch(() => {});
@@ -154,7 +155,6 @@ export function HisaabScreen() {
     try {
       await patchSettings(settingsDraft);
       await patchAndroidSettings(androidDraft);
-      await saveAiKey(aiKeyInput);
       setBusyMsg(dict.hisaab.settingsSaved);
       showToast(dict.hisaab.settingsSaved);
     } finally {
@@ -648,20 +648,33 @@ export function HisaabScreen() {
                     thumbColor={androidDraft.aiAssistEnabled ? colors.stamp : colors.ink3}
                   />
                 </View>
-                <Field
-                  label={adict.aiApiKeyLabel}
-                  value={aiKeyInput}
-                  onChangeText={setAiKeyInput}
-                  placeholder={adict.aiApiKeyPh}
-                  secureTextEntry
-                  autoCapitalize="none"
-                />
+
+                <View style={styles.switchRow}>
+                  <Text style={[textStyles.body, styles.flex1]}>{adict.aiAutoParseLabel}</Text>
+                  <Switch
+                    value={androidDraft.aiAutoParseOnStt ?? true}
+                    onValueChange={(v) => setAndroidDraft({ ...androidDraft, aiAutoParseOnStt: v })}
+                    trackColor={{ false: colors.rule, true: colors.stampRule }}
+                    thumbColor={(androidDraft.aiAutoParseOnStt ?? true) ? colors.stamp : colors.ink3}
+                  />
+                </View>
+
+                <View style={styles.toggleGroup}>
+                  <Text style={textStyles.labelHi}>{adict.aiBackendUrlLabel}</Text>
+                  <Text style={textStyles.mono}>
+                    {getConfiguredAiBackendUrl() ||
+                      (getConfiguredGeminiApiKey() ? adict.aiDirectGeminiReady : adict.aiBackendNotSet)}
+                  </Text>
+                </View>
+
                 <Field
                   label={adict.aiModelLabel}
                   value={androidDraft.aiModel}
                   onChangeText={(v) => setAndroidDraft({ ...androidDraft, aiModel: v })}
+                  placeholder={DEFAULT_GEMINI_MODEL}
                   autoCapitalize="none"
                 />
+                <Text style={[textStyles.small, styles.muted]}>{adict.aiGeminiPrivacyNote}</Text>
               </>
             ) : null}
           </View>

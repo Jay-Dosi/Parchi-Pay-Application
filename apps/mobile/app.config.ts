@@ -168,6 +168,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ],
     extra: {
       demoToolsEnabled: process.env.EXPO_PUBLIC_DEMO_TOOLS !== 'false',
+      aiBackendUrl: process.env.EXPO_PUBLIC_AI_BACKEND_URL ?? '',
       eas: {
         projectId: '0f647701-6589-4804-9a82-915aeb388ccf',
       },

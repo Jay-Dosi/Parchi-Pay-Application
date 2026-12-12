@@ -3,11 +3,13 @@ import type {
   DeductionOverrideInput,
   ParseContext,
   ParsedDeal,
+  RateCard,
   Settlement,
   ValueSource,
 } from '../types.js';
 import { computeSettlement } from '../settlement.js';
 import { applyCorrection, draftToSettlementInputs, isCorrectionUtterance, type DraftDealState } from './corrections.js';
+import { matchDarHeadAt } from './darDictionary.js';
 import { matchFarmer } from './farmerMatch.js';
 import { normaliseText, tokeniseWithSpans } from './normalise.js';
 import { parseNumberPhraseAt } from './numbers.js';
@@ -250,7 +252,11 @@ function previewForState(draft: DraftDealState, ctx: ParseContext): Settlement |
   return computeSettlement(inputs, ctx.rateCard, ctx.profile);
 }
 
-function detectCorrectionIntent(rawText: string, draft: DraftDealState): ConversationIntent | null {
+function detectCorrectionIntent(
+  rawText: string,
+  draft: DraftDealState,
+  rateCard?: RateCard,
+): ConversationIntent | null {
   const norm = normaliseText(rawText);
   if (/(kisan|farmer|किसान|gaon|gram|गाँव|गांव)/.test(norm) && (isCorrectionUtterance(rawText) || /^(kisan|farmer|किसान)\b/.test(norm))) {
     return 'CORRECT_FARMER';
@@ -258,12 +264,14 @@ function detectCorrectionIntent(rawText: string, draft: DraftDealState): Convers
   if (isCorrectionUtterance(rawText)) {
     if (/(bhav|bhaav|rate|dar|भाव|रेट|दर)/.test(norm)) return 'CORRECT_RATE';
     if (/(quintal|kilo|kg|kuntal|क्विंटल|कुंटल|किलो)/.test(norm)) return 'CORRECT_WEIGHT';
-    if (/(nagad|nakad|naqad|cash|advance|peshgi|नकद|पेशगी|अग्रिम)/.test(norm)) return 'CORRECT_ADVANCE';
-    if (/(hamali|tulai|aadhat|bardana|mandi|हमाली|तुलाई|आढ़त|बारदाना)/.test(norm)) {
+    const tokens = tokeniseWithSpans(rawText);
+    const hasDarHead = tokens.some((_, idx) => Boolean(matchDarHeadAt(tokens, idx, rateCard)));
+    if (hasDarHead) {
       return /(hata|hatao|nahi|mat|bina|हटा|नहीं|मत|बिना)/.test(norm)
         ? 'REMOVE_DEDUCTION'
         : 'SET_DEDUCTION';
     }
+    if (/(nagad|nakad|naqad|cash|advance|peshgi|नकद|पेशगी|अग्रिम)/.test(norm)) return 'CORRECT_ADVANCE';
     if (draft.farmerId && /(village|gaon|gram|गाँव|गांव)/.test(norm)) return 'CORRECT_FARMER';
   }
   return null;
@@ -543,7 +551,7 @@ export function processConversationTurn(
   }
 
   // 5. Correction on existing draft
-  const correctionIntent = hasActiveDraft(baseState) ? detectCorrectionIntent(trimmed, baseState.draft) : null;
+  const correctionIntent = hasActiveDraft(baseState) ? detectCorrectionIntent(trimmed, baseState.draft, ctx.rateCard) : null;
   if (hasActiveDraft(baseState) && correctionIntent) {
     let nextDraft: DraftDealState = {
       ...baseState.draft,
@@ -763,6 +771,7 @@ export function processConversationTurn(
       Object.entries(parsed.deductions).map(([k, d]) => [
         k,
         {
+          ...(d.enabled !== undefined ? { enabled: d.enabled } : {}),
           ...(d.basis ? { basis: d.basis } : {}),
           ...(d.rate !== undefined ? { rate: d.rate } : {}),
           ...(d.removed ? { removed: true } : {}),

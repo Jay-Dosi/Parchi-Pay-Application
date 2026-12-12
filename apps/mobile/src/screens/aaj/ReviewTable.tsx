@@ -5,6 +5,7 @@ import {
   formatWeightQuintals,
   gramsToQuintalKilo,
   type CommodityDef,
+  type DeductionBasis,
   type Farmer,
   type ParsedDeal,
   type ProfileId,
@@ -123,10 +124,13 @@ export const ReviewTable = React.memo(function ReviewTable({
     setEditingField(null);
   };
 
-  const commitDeduction = (key: string) => {
+  const isWeightGramBasis = (basis: DeductionBasis) =>
+    basis === 'per_bag_weight' || basis === 'flat_weight';
+
+  const commitDeduction = (key: string, basis: DeductionBasis) => {
     const num = Number(editVal.replace(/,/g, ''));
     if (Number.isFinite(num) && num >= 0) {
-      onEditDeductionRate(key, Math.round(num * 100));
+      onEditDeductionRate(key, Math.round(isWeightGramBasis(basis) ? num : num * 100));
     }
     setEditingField(null);
   };
@@ -344,8 +348,8 @@ export const ReviewTable = React.memo(function ReviewTable({
                 keyboardType="decimal-pad"
                 value={editVal}
                 onChangeText={setEditVal}
-                onBlur={() => commitDeduction(d.key)}
-                onSubmitEditing={() => commitDeduction(d.key)}
+                onBlur={() => commitDeduction(d.key, d.basis)}
+                onSubmitEditing={() => commitDeduction(d.key, d.basis)}
                 autoFocus
                 selectionColor={colors.stamp}
               />
@@ -353,7 +357,12 @@ export const ReviewTable = React.memo(function ReviewTable({
               <View style={styles.dedDetailRow}>
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => startEdit(`ded_${d.key}`, String(d.rate / 100))}
+                  onPress={() =>
+                    startEdit(
+                      `ded_${d.key}`,
+                      String(isWeightGramBasis(d.basis) ? d.rate : d.rate / 100),
+                    )
+                  }
                   style={styles.dedBasisTap}
                 >
                   <Text style={textStyles.mono}>{d.basisText}</Text>

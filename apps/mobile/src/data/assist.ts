@@ -1,94 +1,182 @@
-import * as SecureStore from 'expo-secure-store';
+import {
+  buildSchemaSystemPrompt,
+  parseAndSanitizeAssistJson,
+  redactPiiForAi,
+  sanitizeAssistSuggestion,
+  type AssistParseContext,
+  type AssistSuggestion,
+} from '@parchi/core';
 import { z } from 'zod';
-import { DEFAULT_LLM_TIMEOUT_MS, isLlmConfigured, type LlmConfig } from './config';
+import {
+  DEFAULT_GEMINI_MODEL,
+  DEFAULT_LLM_TIMEOUT_MS,
+  PLACEHOLDER_CONFIG_RE,
+  isLlmConfigured,
+  type LlmConfig,
+} from './config';
 
-const AI_KEY_STORAGE_KEY = 'parchi_anthropic_api_key_v1';
+export { buildSchemaSystemPrompt, redactPiiForAi, sanitizeAssistSuggestion };
+export type { AssistParseContext, AssistSuggestion };
+
+export const AssistDeductionItemSchema = z.object({
+  key: z.string().min(1),
+  action: z.enum(['set', 'remove']).default('set'),
+  basis: z
+    .enum([
+      'per_quintal',
+      'percent_of_gross',
+      'per_bag',
+      'flat',
+      'per_bag_weight',
+      'percent_of_weight',
+      'flat_weight',
+    ])
+    .optional(),
+  rate: z.number().nonnegative().optional(),
+  bags: z.number().int().nonnegative().optional(),
+});
+
+export type AssistDeductionItem = z.infer<typeof AssistDeductionItemSchema>;
 
 export const AssistSuggestionSchema = z.object({
+  farmerId: z.string().optional(),
   farmerName: z.string().optional(),
+  village: z.string().optional(),
   commodity: z.string().optional(),
   quintals: z.number().nonnegative().optional(),
   kilos: z.number().nonnegative().optional(),
-  bhavRupees: z.number().positive().optional(),
   bags: z.number().int().nonnegative().optional(),
+  bhavRupees: z.number().positive().optional(),
   cashAdvanceRupees: z.number().nonnegative().optional(),
-  village: z.string().optional(),
+  removeCash: z.boolean().optional(),
+  upiHint: z.boolean().optional(),
+  deductions: z.array(AssistDeductionItemSchema).optional(),
+  previousBalanceRupees: z.number().nonnegative().optional(),
+  unresolvedCharges: z
+    .array(
+      z.object({
+        label: z.string().min(1),
+        amountRupees: z.number().nonnegative().optional(),
+      }),
+    )
+    .optional(),
 });
 
-export type AssistSuggestion = z.infer<typeof AssistSuggestionSchema>;
-
-const SYSTEM_PROMPT = `You extract structured mandi grain settlement fields from a Hindi/Hinglish spoken transcript.
-Return ONLY valid JSON matching this schema, with no markdown fences and no totals:
-{
-  "farmerName": string (optional),
-  "commodity": one of ["soyabean","gehu","chana","makka","lehsun","pyaz","masoor","sarson","tuar","moong","urad"] (optional),
-  "quintals": number (optional),
-  "kilos": number (optional),
-  "bhavRupees": number (optional),
-  "bags": integer (optional),
-  "cashAdvanceRupees": number (optional),
-  "village": string (optional)
-}
-Never guess missing values. Omit uncertain fields.`;
-
-let memoryFallbackKey = '';
-
-export async function getStoredAiApiKey(): Promise<string> {
-  try {
-    const val = await SecureStore.getItemAsync(AI_KEY_STORAGE_KEY);
-    return val ?? '';
-  } catch {
-    return memoryFallbackKey;
-  }
+function buildCompactContext(context: AssistParseContext): AssistParseContext {
+  return {
+    ...(context.farmers
+      ? {
+          farmers: context.farmers.map((f) => ({
+            id: f.id,
+            nameHi: f.nameHi,
+            nameEn: f.nameEn,
+            aliases: f.aliases,
+            village: f.village,
+            phone: '',
+            upiVpa: '',
+            createdAt: f.createdAt,
+          })),
+        }
+      : {}),
+    ...(context.commodities ? { commodities: context.commodities } : {}),
+    ...(context.rateCard ? { rateCard: context.rateCard } : {}),
+  };
 }
 
-export async function setStoredAiApiKey(apiKey: string): Promise<void> {
-  const trimmed = apiKey.trim();
-  memoryFallbackKey = trimmed;
-  try {
-    if (!trimmed) {
-      await SecureStore.deleteItemAsync(AI_KEY_STORAGE_KEY);
-    } else {
-      await SecureStore.setItemAsync(AI_KEY_STORAGE_KEY, trimmed);
-    }
-  } catch {
-    // Fallback used in non-Expo Node test environment
-  }
-}
-
-export function redactPiiForAi(rawText: string): string {
-  return rawText
-    .replace(/\b\d{10}\b/g, '[PHONE]')
-    .replace(/[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+/g, '[VPA]');
-}
-
+/**
+ * Calls either a configured backend (`EXPO_PUBLIC_AI_BACKEND_URL`) or Gemini 3.5 Flash-Lite
+ * directly using the pre-configured build key (`EXPO_PUBLIC_GEMINI_API_KEY`).
+ * No API key prompt or input exists on the phone UI.
+ */
 export async function runLlmAssistParse(
   text: string,
   cfg: LlmConfig,
-): Promise<{ ok: true; suggestion: AssistSuggestion } | { ok: false; code: 'key_not_set' | 'unavailable' }> {
+  context: AssistParseContext = {},
+): Promise<
+  | { ok: true; suggestion: AssistSuggestion; provider: 'gemini'; model: string }
+  | { ok: false; code: 'key_not_set' | 'unavailable' }
+> {
   if (!isLlmConfigured(cfg)) {
     return { ok: false, code: 'key_not_set' };
   }
 
+  const rawBackendUrl = (cfg.backendUrl ?? '').trim().replace(/\/+$/, '');
+  const backendUrl = rawBackendUrl && !PLACEHOLDER_CONFIG_RE.test(rawBackendUrl) ? rawBackendUrl : '';
+  const rawApiKey = (cfg.apiKey ?? '').trim();
+  const apiKey = rawApiKey && !PLACEHOLDER_CONFIG_RE.test(rawApiKey) ? rawApiKey : '';
+
+  const model = cfg.llmModel.trim() || DEFAULT_GEMINI_MODEL;
   const sanitisedText = redactPiiForAi(text);
+  const compactContext = buildCompactContext(context);
+
   const controller = new AbortController();
   const timeoutMs = cfg.llmTimeoutMs || DEFAULT_LLM_TIMEOUT_MS;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    if (backendUrl) {
+      const resp = await fetch(`${backendUrl}/api/assist-parse`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          text: sanitisedText,
+          model,
+          context: compactContext,
+        }),
+        signal: controller.signal,
+      });
+
+      if (resp.status === 503) {
+        return { ok: false, code: 'key_not_set' };
+      }
+      if (!resp.ok) {
+        return { ok: false, code: 'unavailable' };
+      }
+
+      const body = (await resp.json()) as {
+        ok?: boolean;
+        suggestion?: unknown;
+        model?: string;
+      };
+      const parsed = AssistSuggestionSchema.safeParse(body.suggestion);
+      if (!parsed.success) {
+        return { ok: false, code: 'unavailable' };
+      }
+
+      return {
+        ok: true,
+        suggestion: sanitizeAssistSuggestion(parsed.data, context),
+        provider: 'gemini',
+        model: body.model?.trim() || model,
+      };
+    }
+
+    // Standalone direct Gemini API call using pre-configured EXPO_PUBLIC_GEMINI_API_KEY
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const systemPrompt = buildSchemaSystemPrompt(compactContext);
+    const resp = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'x-api-key': cfg.anthropicApiKey,
-        'anthropic-version': '2023-06-01',
+        'x-goog-api-key': apiKey,
       },
       body: JSON.stringify({
-        model: cfg.llmModel,
-        max_tokens: 400,
-        temperature: 0,
-        system: SYSTEM_PROMPT,
-        messages: [{ role: 'user', content: sanitisedText }],
+        systemInstruction: {
+          parts: [{ text: systemPrompt }],
+        },
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: `Transcript:\n${sanitisedText}` }],
+          },
+        ],
+        generationConfig: {
+          temperature: 0,
+          maxOutputTokens: 800,
+          responseMimeType: 'application/json',
+        },
       }),
       signal: controller.signal,
     });
@@ -98,20 +186,32 @@ export async function runLlmAssistParse(
     }
 
     const body = (await resp.json()) as {
-      content?: Array<{ type: string; text?: string }>;
+      candidates?: Array<{
+        content?: {
+          parts?: Array<{ text?: string }>;
+        };
+      }>;
     };
-    const rawText = body.content?.find((c) => c.type === 'text')?.text?.trim();
-    if (!rawText) {
+    const rawText = body.candidates?.[0]?.content?.parts
+      ?.map((p) => p.text ?? '')
+      .join('')
+      .trim();
+
+    const sanitized = parseAndSanitizeAssistJson(rawText, context);
+    if (!sanitized) {
       return { ok: false, code: 'unavailable' };
     }
-
-    const jsonStr = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
-    const parsed = AssistSuggestionSchema.safeParse(JSON.parse(jsonStr));
+    const parsed = AssistSuggestionSchema.safeParse(sanitized);
     if (!parsed.success) {
       return { ok: false, code: 'unavailable' };
     }
 
-    return { ok: true, suggestion: parsed.data };
+    return {
+      ok: true,
+      suggestion: parsed.data,
+      provider: 'gemini',
+      model,
+    };
   } catch {
     return { ok: false, code: 'unavailable' };
   } finally {

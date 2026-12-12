@@ -1,8 +1,11 @@
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+
 export interface AndroidSettings {
   offlineMic: boolean;
   appLock: boolean;
   aiAssistEnabled: boolean;
   aiModel: string;
+  aiAutoParseOnStt: boolean;
   thermalBluetooth: boolean;
   lastBackupAt?: string;
 }
@@ -10,28 +13,47 @@ export interface AndroidSettings {
 export const DEFAULT_ANDROID_SETTINGS: AndroidSettings = {
   offlineMic: false,
   appLock: false,
-  aiAssistEnabled: false,
-  aiModel: 'claude-haiku-5-5',
+  aiAssistEnabled: true,
+  aiModel: DEFAULT_GEMINI_MODEL,
+  aiAutoParseOnStt: true,
   thermalBluetooth: false,
 };
 
 export interface LlmConfig {
   llmAssistEnabled: boolean;
-  anthropicApiKey: string;
+  apiKey?: string;
+  backendUrl?: string;
   llmModel: string;
   llmTimeoutMs: number;
 }
 
 export const DEFAULT_LLM_TIMEOUT_MS = 4000;
 
-export const PLACEHOLDER_KEY_RE = /placeholder|your[-_ ]?key|xxxx|changeme/i;
+export const PLACEHOLDER_CONFIG_RE = /placeholder|your[-_ ]?key|your[-_ ]?gemini|your-pc-ip|your-backend|xxxx|changeme/i;
 
-export function isLlmConfigured(cfg: { llmAssistEnabled: boolean; anthropicApiKey: string }): boolean {
+export function getConfiguredGeminiApiKey(): string {
+  const raw = (process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '').trim();
+  if (!raw || PLACEHOLDER_CONFIG_RE.test(raw)) return '';
+  return raw;
+}
+
+export function getConfiguredAiBackendUrl(): string {
+  const raw = (process.env.EXPO_PUBLIC_AI_BACKEND_URL ?? '').trim();
+  if (!raw || PLACEHOLDER_CONFIG_RE.test(raw)) return '';
+  return raw.replace(/\/+$/, '');
+}
+
+export function isLlmConfigured(cfg: {
+  llmAssistEnabled: boolean;
+  apiKey?: string;
+  backendUrl?: string;
+}): boolean {
   if (!cfg.llmAssistEnabled) return false;
-  const key = cfg.anthropicApiKey.trim();
-  if (!key) return false;
-  if (PLACEHOLDER_KEY_RE.test(key)) return false;
-  return true;
+  const url = (cfg.backendUrl ?? '').trim();
+  if (url && !PLACEHOLDER_CONFIG_RE.test(url)) return true;
+  const key = (cfg.apiKey ?? '').trim();
+  if (key && !PLACEHOLDER_CONFIG_RE.test(key)) return true;
+  return false;
 }
 
 /**

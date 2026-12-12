@@ -236,6 +236,7 @@ export interface FarmerCandidate {
 
 export interface ParsedDeduction {
   key: string;
+  enabled?: boolean;
   basis?: DeductionBasis;
   rate?: number;
   removed?: boolean;

@@ -22,6 +22,7 @@ import {
   formatWeightQuintals,
   isCorrectionUtterance,
   parseDeal,
+  type DeductionBasis,
   type DeductionOverrideInput,
   type DraftDealState,
   type ParseContext,
@@ -43,6 +44,7 @@ import { Panel } from '../../components/Panel';
 import { PaymentClockCard } from '../../components/PaymentClockCard';
 import { RuledRow } from '../../components/RuledTable';
 import { api, ApiError, type PaymentClockSnapshot, type TodaySettlementSummary } from '../../data/api';
+import type { AssistSuggestion } from '../../data/assist';
 import {
   computeSanityWarnings,
   loadDraftState,
@@ -257,19 +259,16 @@ export function AajScreen() {
   const [newFarmerPhone, setNewFarmerPhone] = useState('');
   const [newFarmerVpa, setNewFarmerVpa] = useState('');
 
-  // Optional AI assist
+  // Gemini-first / AI assist state
   const [aiConfirmNotice, setAiConfirmNotice] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState('');
-  const [aiSuggestion, setAiSuggestion] = useState<{
-    farmerName?: string;
-    commodity?: string;
-    quintals?: number;
-    kilos?: number;
-    bhavRupees?: number;
-    bags?: number;
-    cashAdvanceRupees?: number;
-  } | null>(null);
+  const [aiStatusNote, setAiStatusNote] = useState('');
+  const [aiSuggestion, setAiSuggestion] = useState<AssistSuggestion | null>(null);
+  const sttAiSeqRef = useRef(0);
+  const lastGeminiMatchedTextRef = useRef('');
+  const sourcesRef = useRef(sources);
+  sourcesRef.current = sources;
 
   const lastBackPressRef = useRef<number>(0);
 
@@ -450,6 +449,188 @@ export function AajScreen() {
     [rateCard, settings.profile, farmers, commodities],
   );
 
+  function clearPriorAiOverrides() {
+    const curSources = sourcesRef.current;
+    const nextSources = { ...curSources };
+    let clearedBagOwner = false;
+    if (curSources.farmer === 'ai') {
+      setManualFarmerId(undefined);
+      delete nextSources.farmer;
+    }
+    if (curSources.commodity === 'ai') {
+      setManualCommodity(undefined);
+      delete nextSources.commodity;
+    }
+    if (curSources.weight === 'ai') {
+      setManualGrams(undefined);
+      delete nextSources.weight;
+      clearedBagOwner = true;
+    }
+    if (curSources.bhav === 'ai') {
+      setManualBhavPaise(undefined);
+      delete nextSources.bhav;
+    }
+    if (curSources.cash === 'ai') {
+      setManualCashPaise(undefined);
+      delete nextSources.cash;
+    }
+    if (clearedBagOwner) {
+      setManualBags(undefined);
+    }
+    sourcesRef.current = nextSources;
+    sourcesRef.current = nextSources;
+    setSources(nextSources);
+    setManualDeductions((prev) => {
+      const next: Record<string, DeductionOverrideInput> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (v.source === 'ai') continue;
+        next[k] = v;
+      }
+      return next;
+    });
+  }
+
+  function applyAiSchemaSuggestion(
+    suggestion: AssistSuggestion,
+    opts: { clearPriorAiOnly?: boolean } = {},
+  ) {
+    const clearAi = Boolean(opts.clearPriorAiOnly);
+    const curSources = sourcesRef.current;
+    const nextSources = { ...curSources };
+
+    const validFarmerId =
+      suggestion.farmerId && farmers.some((f) => f.id === suggestion.farmerId)
+        ? suggestion.farmerId
+        : undefined;
+    if (validFarmerId) {
+      setManualFarmerId(validFarmerId);
+      nextSources.farmer = 'ai';
+    } else if (clearAi && curSources.farmer === 'ai') {
+      setManualFarmerId(undefined);
+      delete nextSources.farmer;
+    }
+
+    const validCommodity =
+      suggestion.commodity && commodities.some((c) => c.key === suggestion.commodity)
+        ? suggestion.commodity
+        : undefined;
+    if (validCommodity) {
+      setManualCommodity(validCommodity);
+      nextSources.commodity = 'ai';
+    } else if (clearAi && curSources.commodity === 'ai') {
+      setManualCommodity(undefined);
+      delete nextSources.commodity;
+    }
+
+    const aiGrams =
+      suggestion.quintals !== undefined || suggestion.kilos !== undefined
+        ? Math.round((suggestion.quintals ?? 0) * 100_000) +
+          Math.round((suggestion.kilos ?? 0) * 1_000)
+        : 0;
+    if (aiGrams > 0) {
+      setManualGrams(aiGrams);
+      nextSources.weight = 'ai';
+    } else if (clearAi && curSources.weight === 'ai') {
+      setManualGrams(undefined);
+      delete nextSources.weight;
+    }
+
+    if (suggestion.bags !== undefined) {
+      setManualBags(suggestion.bags);
+    }
+
+    if (suggestion.bhavRupees !== undefined && suggestion.bhavRupees > 0) {
+      setManualBhavPaise(Math.round(suggestion.bhavRupees * 100));
+      nextSources.bhav = 'ai';
+    } else if (clearAi && curSources.bhav === 'ai') {
+      setManualBhavPaise(undefined);
+      delete nextSources.bhav;
+    }
+
+    if (suggestion.removeCash) {
+      setManualCashPaise(0);
+      nextSources.cash = 'ai';
+    } else if (suggestion.cashAdvanceRupees !== undefined) {
+      setManualCashPaise(Math.round(suggestion.cashAdvanceRupees * 100));
+      nextSources.cash = 'ai';
+    } else if (clearAi && curSources.cash === 'ai') {
+      setManualCashPaise(undefined);
+      delete nextSources.cash;
+    }
+
+    sourcesRef.current = nextSources;
+    setSources(nextSources);
+
+    setManualDeductions((prev) => {
+      const next: Record<string, DeductionOverrideInput> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (clearAi && v.source === 'ai') continue;
+        next[k] = v;
+      }
+      for (const item of suggestion.deductions ?? []) {
+        const cardHead = rateCard.heads.find((h) => h.key === item.key);
+        if (!cardHead) continue;
+        if (item.action === 'remove') {
+          next[cardHead.key] = { removed: true, source: 'ai' };
+          continue;
+        }
+        const basis: DeductionBasis = item.basis ?? cardHead.basis;
+        let rate: number | undefined;
+        if (item.rate !== undefined) {
+          rate =
+            basis === 'per_bag_weight' || basis === 'flat_weight'
+              ? Math.round(item.rate)
+              : Math.round(item.rate * 100);
+        }
+        if (item.bags !== undefined && cardHead.key === 'bardana' && suggestion.bags === undefined) {
+          setManualBags(item.bags);
+        }
+        next[cardHead.key] = {
+          enabled: true,
+          basis,
+          ...(rate !== undefined ? { rate } : {}),
+          removed: false,
+          source: 'ai',
+        };
+      }
+      return next;
+    });
+  }
+
+  async function runGeminiFirstOnStt(transcript: string) {
+    const trimmed = transcript.trim();
+    if (!trimmed || !llmConfigured || androidSettings.aiAutoParseOnStt === false) return;
+    if (trimmed === lastGeminiMatchedTextRef.current) return;
+    lastGeminiMatchedTextRef.current = trimmed;
+    const seq = ++sttAiSeqRef.current;
+
+    setAiBusy(true);
+    setAiError('');
+    setAiStatusNote(adict.aiMatchingGemini);
+    try {
+      const res = await api.assistParse(trimmed);
+      if (seq !== sttAiSeqRef.current) return;
+      setAiSuggestion(res.suggestion);
+      setAiConfirmNotice(false);
+      applyAiSchemaSuggestion(res.suggestion, {
+        clearPriorAiOnly: !micIsFollowUpRef.current,
+      });
+      setAiStatusNote(adict.aiGeminiApplied);
+    } catch {
+      if (seq !== sttAiSeqRef.current) return;
+      if (!micIsFollowUpRef.current) {
+        clearPriorAiOverrides();
+      }
+      setAiSuggestion(null);
+      setAiStatusNote('');
+      setAiError(adict.aiOfflineFallback);
+    } finally {
+      if (seq === sttAiSeqRef.current) {
+        setAiBusy(false);
+      }
+    }
+  }
+
   function applyVoiceTranscript(transcript: string) {
     setFromMic(true);
     const nextText =
@@ -568,6 +749,7 @@ export function AajScreen() {
       if (text) {
         applyVoiceTranscript(text);
         setMicStatusNote(adict.indicFallbackUsed);
+        void runGeminiFirstOnStt(rawTextRef.current);
         promptMissingFollowUp(rawTextRef.current.trim());
       } else {
         setMicErrorNote(adict.micNoSpeechNote);
@@ -586,9 +768,12 @@ export function AajScreen() {
     activeOwnerId: 'aaj',
     currentOwnerId: micOwner,
     parseCtx,
-    onTranscript: (transcript) => {
+    onTranscript: (transcript, isFinal) => {
       sessionTranscriptRef.current = transcript;
       applyVoiceTranscript(transcript);
+      if (isFinal && transcript.trim()) {
+        void runGeminiFirstOnStt(rawTextRef.current);
+      }
     },
     onLevelChange: (lvl) => {
       setMicLevel(Math.max(20, lvl));
@@ -602,7 +787,11 @@ export function AajScreen() {
       setListening(false);
       setMicOwner(null);
       setMicLevel(0);
-      promptMissingFollowUp(rawTextRef.current.trim());
+      const finalText = rawTextRef.current.trim();
+      if (finalText) {
+        void runGeminiFirstOnStt(finalText);
+      }
+      promptMissingFollowUp(finalText);
     },
     onError: (code, message) => {
       if (code === 'client' && !nativeCompatRetriedRef.current && !sessionTranscriptRef.current.trim()) {
@@ -777,6 +966,7 @@ export function AajScreen() {
           confidence: existing?.confidence ?? 'exact',
           spans: existing?.spans ?? [],
           source: ov.source ?? existing?.source ?? 'voice',
+          ...(ov.enabled !== undefined ? { enabled: ov.enabled } : {}),
           ...(ov.basis ? { basis: ov.basis } : {}),
           ...(ov.rate !== undefined ? { rate: ov.rate } : {}),
           ...(ov.removed ? { removed: true } : {}),
@@ -808,6 +998,11 @@ export function AajScreen() {
     if (parsed) {
       for (const [k, d] of Object.entries(parsed.deductions)) {
         merged[k] = {
+          ...(d.enabled !== undefined
+            ? { enabled: d.enabled }
+            : !d.removed && d.rate !== undefined
+              ? { enabled: true }
+              : {}),
           ...(d.basis ? { basis: d.basis } : {}),
           ...(d.rate !== undefined ? { rate: d.rate } : {}),
           ...(d.removed ? { removed: true } : {}),
@@ -1077,6 +1272,11 @@ export function AajScreen() {
     setReadBackVersion(null);
     setTurnInput('');
     setDraftVersion((v) => v + 1);
+    sttAiSeqRef.current += 1;
+    lastGeminiMatchedTextRef.current = '';
+    setAiBusy(false);
+    setAiError('');
+    setAiStatusNote('');
     setAiSuggestion(null);
     setAiConfirmNotice(false);
     setAdditionalRecipients([]);
@@ -1113,6 +1313,14 @@ export function AajScreen() {
 
   async function beginMicCapture() {
     if (indicBusy || indicRecordingRef.current || listening) return;
+    sttAiSeqRef.current += 1;
+    lastGeminiMatchedTextRef.current = '';
+    setAiError('');
+    setAiStatusNote('');
+    if (!followUpPendingRef.current) {
+      clearPriorAiOverrides();
+      setAiSuggestion(null);
+    }
     micStartingRef.current = true;
     if (pendingFallbackTimerRef.current) {
       clearTimeout(pendingFallbackTimerRef.current);
@@ -1354,17 +1562,28 @@ export function AajScreen() {
   }
 
   async function handleRunAiAssist() {
-    if (!llmConfigured || !rawText.trim()) return;
+    const text = rawText.trim();
+    if (!llmConfigured || !text) return;
+    const seq = ++sttAiSeqRef.current;
+    lastGeminiMatchedTextRef.current = text;
     setAiBusy(true);
     setAiError('');
+    setAiStatusNote(adict.aiMatchingGemini);
     try {
-      const res = await api.assistParse(rawText);
+      const res = await api.assistParse(text);
+      if (seq !== sttAiSeqRef.current) return;
       setAiSuggestion(res.suggestion);
+      applyAiSchemaSuggestion(res.suggestion, { clearPriorAiOnly: false });
       setAiConfirmNotice(false);
+      setAiStatusNote(adict.aiGeminiApplied);
     } catch {
+      if (seq !== sttAiSeqRef.current) return;
+      setAiStatusNote('');
       setAiError(dict.aaj.aiUnavailable);
     } finally {
-      setAiBusy(false);
+      if (seq === sttAiSeqRef.current) {
+        setAiBusy(false);
+      }
     }
   }
 
@@ -1748,6 +1967,10 @@ export function AajScreen() {
           onChangeText={(val) => {
             setFromMic(false);
             followUpPendingRef.current = false;
+            sttAiSeqRef.current += 1;
+            lastGeminiMatchedTextRef.current = '';
+            setAiStatusNote('');
+            setAiError('');
             rawTextRef.current = val;
             setRawText(val);
           }}
@@ -1800,7 +2023,11 @@ export function AajScreen() {
           </Banner>
         )}
 
-        {aiError ? <Text style={[textStyles.labelEn, styles.noteLine]}>{aiError}</Text> : null}
+        {aiError ? (
+          <Text style={[textStyles.labelEn, styles.noteLine]}>{aiError}</Text>
+        ) : aiStatusNote ? (
+          <Text style={[textStyles.labelEn, styles.noteLine]}>{aiStatusNote}</Text>
+        ) : null}
 
         {aiSuggestion && (
           <Banner variant="warn" style={styles.noteBox}>
@@ -1843,6 +2070,19 @@ export function AajScreen() {
                     }}
                   />
                 )}
+                {aiSuggestion.deductions?.map((d) => (
+                  <Button
+                    key={`ai_ded_${d.key}`}
+                    title={
+                      d.action === 'remove'
+                        ? `-${d.key} [${dict.aaj.srcAi}]`
+                        : `${d.key}${d.rate !== undefined ? `: ${d.rate}` : ''} [${dict.aaj.srcAi}]`
+                    }
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => applyAiSchemaSuggestion({ deductions: [d] })}
+                  />
+                ))}
               </View>
             </View>
           </Banner>

@@ -27,6 +27,7 @@ const AndroidSettingsPatchSchema = z.object({
   appLock: z.boolean().optional(),
   aiAssistEnabled: z.boolean().optional(),
   aiModel: z.string().min(1).optional(),
+  aiAutoParseOnStt: z.boolean().optional(),
   thermalBluetooth: z.boolean().optional(),
   lastBackupAt: z.string().optional(),
 });

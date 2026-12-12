@@ -19,10 +19,15 @@ export interface AndroidDict {
   aiKeyNotSet: string;
   aiSettingsTitle: string;
   aiToggleLabel: string;
-  aiApiKeyLabel: string;
-  aiApiKeyPh: string;
+  aiBackendUrlLabel: string;
+  aiDirectGeminiReady: string;
+  aiBackendNotSet: string;
+  aiAutoParseLabel: string;
+  aiGeminiPrivacyNote: string;
+  aiMatchingGemini: string;
+  aiGeminiApplied: string;
+  aiOfflineFallback: string;
   aiModelLabel: string;
-  aiKeySaved: string;
   appLockLabel: string;
   appLockTitle: string;
   appLockPrompt: string;
@@ -73,12 +78,17 @@ export const ANDROID_HI: AndroidDict = {
   ttsUnavailableNote: 'इस डिवाइस पर हिंदी आवाज़ उपलब्ध नहीं है।',
   backExitToast: 'दोबारा दबाएँ: बाहर',
   aiKeyNotSet: 'AI assist: key not set',
-  aiSettingsTitle: 'AI सहायता (वैकल्पिक)',
+  aiSettingsTitle: 'AI सहायता (Gemini 3.5 Flash-Lite)',
   aiToggleLabel: 'AI सहायता चालू करें',
-  aiApiKeyLabel: 'Anthropic API कुंजी (डिवाइस कीस्टोर में सुरक्षित)',
-  aiApiKeyPh: 'sk-ant-...',
+  aiBackendUrlLabel: 'AI कनेक्शन (बिल्ड से पूर्व-निर्धारित)',
+  aiDirectGeminiReady: 'डायरेक्ट Gemini API सक्रिय (बिल्ड में सेट)',
+  aiBackendNotSet: 'AI कुंजी/बैकएंड सेट नहीं — ऑफ़लाइन पार्सर सक्रिय',
+  aiAutoParseLabel: 'STT के बाद Gemini से मिलान (ऑफ़लाइन फ़ॉलबैक)',
+  aiGeminiPrivacyNote: 'फ़ोन पर कोई API कुंजी नहीं डालनी है। ऑनलाइन होने पर बोली का पाठ Gemini 3.5 Flash-Lite से मिलाया जाता है (फ़ोन व UPI हटाकर); ऑफ़लाइन होने पर स्थानीय पार्सर चलता है।',
+  aiMatchingGemini: 'Gemini 3.5 Flash-Lite से मिलान…',
+  aiGeminiApplied: 'Gemini 3.5 Flash-Lite से मिलान पूरा',
+  aiOfflineFallback: 'ऑफ़लाइन पार्सर सक्रिय (Gemini उपलब्ध नहीं)',
   aiModelLabel: 'AI मॉडल',
-  aiKeySaved: 'AI कुंजी सुरक्षित सहेजी गई।',
   appLockLabel: 'ऐप लॉक (बायोमेट्रिक / पिन)',
   appLockTitle: 'पर्ची-पे लॉक है',
   appLockPrompt: 'पर्ची-पे खोलने के लिए प्रमाणित करें',
@@ -129,12 +139,17 @@ export const ANDROID_EN: AndroidDict = {
   ttsUnavailableNote: 'No Hindi voice installed on this device for read-aloud.',
   backExitToast: 'Dobara dabayen: bahar (Press back again to exit)',
   aiKeyNotSet: 'AI assist: key not set',
-  aiSettingsTitle: 'AI Assist (Optional)',
+  aiSettingsTitle: 'AI Assist (Gemini 3.5 Flash-Lite)',
   aiToggleLabel: 'Enable AI assist',
-  aiApiKeyLabel: 'Anthropic API Key (stored in Android Keystore)',
-  aiApiKeyPh: 'sk-ant-...',
+  aiBackendUrlLabel: 'AI connection (pre-configured at build)',
+  aiDirectGeminiReady: 'Direct Gemini API active (set in build)',
+  aiBackendNotSet: 'Not configured in build — offline parser active',
+  aiAutoParseLabel: 'Auto-match STT via Gemini (offline fallback)',
+  aiGeminiPrivacyNote: 'No API key is entered on the phone — it is configured beforehand in build or backend. Redacted speech text matches schemas online via Gemini 3.5 Flash-Lite, with automatic offline fallback.',
+  aiMatchingGemini: 'Matching schemas via Gemini 3.5 Flash-Lite…',
+  aiGeminiApplied: 'Matched via Gemini 3.5 Flash-Lite',
+  aiOfflineFallback: 'Offline parser active (Gemini fallback)',
   aiModelLabel: 'AI model',
-  aiKeySaved: 'AI key saved securely.',
   appLockLabel: 'App lock (biometric / PIN)',
   appLockTitle: 'Parchi-Pay is locked',
   appLockPrompt: 'Authenticate to open Parchi-Pay',

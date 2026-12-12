@@ -8,6 +8,7 @@ import type {
   TextSpan,
 } from '../types.js';
 import { applyCorrection, isCorrectionUtterance, type DraftDealState } from './corrections.js';
+import { matchDarHeadAt } from './darDictionary.js';
 import { matchFarmer } from './farmerMatch.js';
 import {
   damerauLevenshtein,
@@ -34,8 +35,9 @@ interface TaggedSegment {
   start: number;
   end: number;
   rawText: string;
-  kind: 'keyword' | 'commodity' | 'number' | 'filler' | 'word';
+  kind: 'keyword' | 'dar_head' | 'commodity' | 'number' | 'filler' | 'word';
   keyword?: CanonicalKeyword;
+  darHeadKey?: string;
   commodity?: string;
   numberValue?: number;
   confidence: Confidence;
@@ -276,7 +278,6 @@ function matchCommodityAt(
   return null;
 }
 
-const HEAD_KEYWORDS = new Set<CanonicalKeyword>(['hamali', 'tulai', 'aadhat', 'bardana', 'mandi_fee']);
 const SLOT_CONNECTOR_WORDS = new Set<string>([
   'hai',
   'laga',
@@ -309,20 +310,26 @@ function isConnectorSegment(seg: TaggedSegment | undefined): boolean {
 function matchContextualAsrKeywordAt(tokens: RawToken[], idx: number): CanonicalKeyword | null {
   const cur = tokens[idx]?.norm;
   if (!cur) return null;
-  const prevNorm = idx > 0 ? tokens[idx - 1]!.norm : '';
   const nextTok = tokens[idx + 1];
-  const nextLooksQuantOrCtrl =
-    !!nextTok &&
-    (Boolean(parseNumberPhraseAt(tokens, idx + 1, true)) ||
-      ['नहीं', 'मत', 'हटा', 'रुपये', 'रुपया', 'क्विंटल', 'किलो', 'प्रतिशत', '%'].includes(nextTok.norm));
-  const prevWasRemove = prevNorm === 'बिना';
-
-  if (cur === 'हमारी' && (prevWasRemove || nextLooksQuantOrCtrl)) return 'hamali';
-  if ((cur === 'दुलाई' || cur === 'तुलाय') && (prevWasRemove || nextLooksQuantOrCtrl)) return 'tulai';
-  if ((cur === 'आदत' || cur === 'अदालत' || cur === 'आढ़त') && (prevWasRemove || nextLooksQuantOrCtrl)) return 'aadhat';
   if ((cur === 'भाओ' || cur === 'बाव') && nextTok && Boolean(parseNumberPhraseAt(tokens, idx + 1, true))) return 'bhav';
   return null;
 }
+
+function computeDeductionRate(numVal: number, basis: DeductionBasis): number {
+  if (basis === 'percent_of_gross' || basis === 'percent_of_weight') {
+    return Math.round(numVal * 100);
+  }
+  if (basis === 'per_bag_weight' || basis === 'flat_weight') {
+    return Math.round(numVal);
+  }
+  return rupeesToPaise(numVal);
+}
+
+const WEIGHT_DEDUCTION_BASES = new Set<DeductionBasis>([
+  'per_bag_weight',
+  'percent_of_weight',
+  'flat_weight',
+]);
 
 function rupeesToPaise(rupees: number): number {
   return Math.round(rupees * 100);
@@ -337,11 +344,13 @@ function parseSingleDeal(rawText: string, ctx: ParseContext): ParsedDeal {
   const tokens = tokeniseWithSpans(rawText);
   const commodityMaps = buildCommodityMaps(ctx.commodities ?? DEFAULT_COMMODITIES);
 
-  // Step 1: Segment tokens into keywords, commodities, numbers, fillers, or plain words
+  // Step 1: Segment tokens into keywords, dar heads, commodities, numbers, fillers, or plain words
   const segments: TaggedSegment[] = [];
+  let seenCommodity = false;
   let i = 0;
   while (i < tokens.length) {
     const tok = tokens[i]!;
+    const prevSeg = segments[segments.length - 1];
 
     if (MISHEARD_MUNIM_ADDRESS.has(tok.norm) && isMisheardMunimAddress(tokens, i, ctx)) {
       const endTok = tokens[i + 1]!;
@@ -378,22 +387,75 @@ function parseSingleDeal(rawText: string, ctx: ParseContext): ParsedDeal {
       continue;
     }
 
+    // "<number> gram" / "<number> ग्राम" is a weight unit (for weight deductions like namoona/bora_wajan)
+    if (prevSeg?.kind === 'number' && (tok.norm === 'gram' || tok.norm === 'ग्राम')) {
+      segments.push({
+        startToken: i,
+        endToken: i + 1,
+        start: tok.start,
+        end: tok.end,
+        rawText: tok.raw,
+        kind: 'keyword',
+        keyword: 'gram_unit',
+        confidence: 'exact',
+        fuzzyTokens: [],
+        confusableTokens: [],
+      });
+      i += 1;
+      continue;
+    }
+
+    // Check multi-word Dar phrases (e.g. "mandi shulk", "gramin vikas shulk", "bora wajan") first
+    const exactDar = tok.isNumeric ? null : matchDarHeadAt(tokens, i, ctx.rateCard, true);
+    if (exactDar && exactDar.consumed > 1) {
+      const endTok = tokens[i + exactDar.consumed - 1]!;
+      segments.push({
+        startToken: i,
+        endToken: i + exactDar.consumed,
+        start: tok.start,
+        end: endTok.end,
+        rawText: rawText.slice(tok.start, endTok.end),
+        kind: 'dar_head',
+        darHeadKey: exactDar.headKey,
+        confidence: exactDar.confidence,
+        fuzzyTokens: exactDar.fuzzyTokens,
+        confusableTokens: [],
+      });
+      i += exactDar.consumed;
+      continue;
+    }
+
     // Check multi-word keywords (e.g. "भाव है", "के भाव से") before global single-word filler check
     const mwMatch = matchMultiWordKeyword(tokens, i);
     if (mwMatch) {
       const endTok = tokens[i + mwMatch.consumed - 1]!;
-      segments.push({
-        startToken: i,
-        endToken: i + mwMatch.consumed,
-        start: tok.start,
-        end: endTok.end,
-        rawText: rawText.slice(tok.start, endTok.end),
-        kind: 'keyword',
-        keyword: mwMatch.canonical,
-        confidence: mwMatch.confidence,
-        fuzzyTokens: mwMatch.fuzzyTokens,
-        confusableTokens: [],
-      });
+      if (mwMatch.canonical === 'mandi_fee') {
+        segments.push({
+          startToken: i,
+          endToken: i + mwMatch.consumed,
+          start: tok.start,
+          end: endTok.end,
+          rawText: rawText.slice(tok.start, endTok.end),
+          kind: 'dar_head',
+          darHeadKey: 'mandi_fee',
+          confidence: mwMatch.confidence,
+          fuzzyTokens: mwMatch.fuzzyTokens,
+          confusableTokens: [],
+        });
+      } else {
+        segments.push({
+          startToken: i,
+          endToken: i + mwMatch.consumed,
+          start: tok.start,
+          end: endTok.end,
+          rawText: rawText.slice(tok.start, endTok.end),
+          kind: 'keyword',
+          keyword: mwMatch.canonical,
+          confidence: mwMatch.confidence,
+          fuzzyTokens: mwMatch.fuzzyTokens,
+          confusableTokens: [],
+        });
+      }
       i += mwMatch.consumed;
       continue;
     }
@@ -425,6 +487,7 @@ function parseSingleDeal(rawText: string, ctx: ParseContext): ParsedDeal {
       if (!nextIsVillageName) {
         const commHit = matchCommodityAt(tokens, i, commodityMaps);
         if (commHit) {
+          seenCommodity = true;
           const endTok = tokens[i + commHit.consumed - 1]!;
           segments.push({
             startToken: i,
@@ -444,7 +507,7 @@ function parseSingleDeal(rawText: string, ctx: ParseContext): ParsedDeal {
       }
     }
 
-    // Contextual Devanagari ASR homophones (e.g. "हमारी 8", "दुलाई 2", "आदत 1%", "भाओ 4650")
+    // Contextual Devanagari ASR homophones (e.g. "भाओ 4650")
     const asrKw = matchContextualAsrKeywordAt(tokens, i);
     if (asrKw) {
       segments.push({
@@ -463,44 +526,129 @@ function parseSingleDeal(rawText: string, ctx: ParseContext): ParsedDeal {
       continue;
     }
 
-    // Exact pass across keyword -> commodity -> number before fuzzy DL=1 fallback
-    const kw = matchKeywordAt(tokens, i, true) ?? (!matchCommodityAt(tokens, i, commodityMaps, true) && !parseNumberPhraseAt(tokens, i, true) ? matchKeywordAt(tokens, i, false) : null);
-    if (kw) {
-      const endTok = tokens[i + kw.consumed - 1]!;
+    // Exact pass: Dar head (exact/contextual) -> Keyword (exact) -> Commodity (exact) -> Fuzzy fallbacks
+    if (exactDar) {
+      const endTok = tokens[i + exactDar.consumed - 1]!;
       segments.push({
         startToken: i,
-        endToken: i + kw.consumed,
+        endToken: i + exactDar.consumed,
+        start: tok.start,
+        end: endTok.end,
+        rawText: rawText.slice(tok.start, endTok.end),
+        kind: 'dar_head',
+        darHeadKey: exactDar.headKey,
+        confidence: exactDar.confidence,
+        fuzzyTokens: exactDar.fuzzyTokens,
+        confusableTokens: [],
+      });
+      i += exactDar.consumed;
+      continue;
+    }
+
+    const exactKw = matchKeywordAt(tokens, i, true);
+    if (exactKw) {
+      const endTok = tokens[i + exactKw.consumed - 1]!;
+      segments.push({
+        startToken: i,
+        endToken: i + exactKw.consumed,
         start: tok.start,
         end: endTok.end,
         rawText: rawText.slice(tok.start, endTok.end),
         kind: 'keyword',
-        keyword: kw.canonical,
-        confidence: kw.confidence,
-        fuzzyTokens: kw.fuzzyTokens,
+        keyword: exactKw.canonical,
+        confidence: exactKw.confidence,
+        fuzzyTokens: exactKw.fuzzyTokens,
         confusableTokens: [],
       });
-      i += kw.consumed;
+      i += exactKw.consumed;
       continue;
     }
 
-    // Commodity?
-    const comm = matchCommodityAt(tokens, i, commodityMaps, true) ?? (!parseNumberPhraseAt(tokens, i, true) ? matchCommodityAt(tokens, i, commodityMaps, false) : null);
-    if (comm) {
-      const endTok = tokens[i + comm.consumed - 1]!;
+    const exactComm = matchCommodityAt(tokens, i, commodityMaps, true);
+    if (exactComm) {
+      seenCommodity = true;
+      const endTok = tokens[i + exactComm.consumed - 1]!;
       segments.push({
         startToken: i,
-        endToken: i + comm.consumed,
+        endToken: i + exactComm.consumed,
         start: tok.start,
         end: endTok.end,
         rawText: rawText.slice(tok.start, endTok.end),
         kind: 'commodity',
-        commodity: comm.commodity,
-        confidence: comm.confidence,
-        fuzzyTokens: comm.confidence === 'fuzzy' ? [tok.raw] : [],
+        commodity: exactComm.commodity,
+        confidence: exactComm.confidence,
+        fuzzyTokens: [],
         confusableTokens: [],
       });
-      i += comm.consumed;
+      i += exactComm.consumed;
       continue;
+    }
+
+    // Only attempt fuzzy keyword / Dar head when token is not a number phrase
+    if (!parseNumberPhraseAt(tokens, i, true)) {
+      const nextTok = tokens[i + 1];
+      const prevNorm = i > 0 ? tokens[i - 1]!.norm : '';
+      const allowFuzzyDar =
+        seenCommodity ||
+        ['bina', 'nahi', 'mat', 'बिना', 'नहीं', 'मत', '%', 'rupaye', 'रुपये'].includes(prevNorm) ||
+        Boolean(nextTok && (Boolean(parseNumberPhraseAt(tokens, i + 1, true)) || ['nahi', 'mat', 'hata', 'नहीं', 'मत', 'हटा'].includes(nextTok.norm)));
+      const fuzzyDar = allowFuzzyDar ? matchDarHeadAt(tokens, i, ctx.rateCard, false) : null;
+      if (fuzzyDar) {
+        const endTok = tokens[i + fuzzyDar.consumed - 1]!;
+        segments.push({
+          startToken: i,
+          endToken: i + fuzzyDar.consumed,
+          start: tok.start,
+          end: endTok.end,
+          rawText: rawText.slice(tok.start, endTok.end),
+          kind: 'dar_head',
+          darHeadKey: fuzzyDar.headKey,
+          confidence: fuzzyDar.confidence,
+          fuzzyTokens: fuzzyDar.fuzzyTokens,
+          confusableTokens: [],
+        });
+        i += fuzzyDar.consumed;
+        continue;
+      }
+
+      const fuzzyKw = matchKeywordAt(tokens, i, false);
+      if (fuzzyKw) {
+        const endTok = tokens[i + fuzzyKw.consumed - 1]!;
+        segments.push({
+          startToken: i,
+          endToken: i + fuzzyKw.consumed,
+          start: tok.start,
+          end: endTok.end,
+          rawText: rawText.slice(tok.start, endTok.end),
+          kind: 'keyword',
+          keyword: fuzzyKw.canonical,
+          confidence: fuzzyKw.confidence,
+          fuzzyTokens: fuzzyKw.fuzzyTokens,
+          confusableTokens: [],
+        });
+        i += fuzzyKw.consumed;
+        continue;
+      }
+
+      const fuzzyComm = matchCommodityAt(tokens, i, commodityMaps, false);
+      if (fuzzyComm) {
+        seenCommodity = true;
+        const endTok = tokens[i + fuzzyComm.consumed - 1]!;
+        segments.push({
+          startToken: i,
+          endToken: i + fuzzyComm.consumed,
+          start: tok.start,
+          end: endTok.end,
+          rawText: rawText.slice(tok.start, endTok.end),
+          kind: 'commodity',
+          commodity: fuzzyComm.commodity,
+          confidence: fuzzyComm.confidence,
+          fuzzyTokens: [tok.raw],
+          confusableTokens: [],
+        });
+        i += fuzzyComm.consumed;
+        continue;
+      }
     }
 
     // Number phrase?
@@ -845,11 +993,10 @@ function parseSingleDeal(rawText: string, ctx: ParseContext): ParsedDeal {
         const prev = sIdx > 0 ? segments[sIdx - 1] : null;
         const prev2 = sIdx > 1 ? segments[sIdx - 2] : null;
         if (
-          (prev && prev.kind === 'keyword' && (HEAD_KEYWORDS.has(prev.keyword!) || prev.keyword === 'bhav')) ||
+          (prev && (prev.kind === 'dar_head' || (prev.kind === 'keyword' && prev.keyword === 'bhav'))) ||
           (isConnectorSegment(prev ?? undefined) &&
             prev2 &&
-            prev2.kind === 'keyword' &&
-            (HEAD_KEYWORDS.has(prev2.keyword!) || prev2.keyword === 'bhav'))
+            (prev2.kind === 'dar_head' || (prev2.kind === 'keyword' && prev2.keyword === 'bhav')))
         ) {
           continue;
         }
@@ -912,7 +1059,7 @@ function parseSingleDeal(rawText: string, ctx: ParseContext): ParsedDeal {
           Number.isInteger(pairNext.numberValue) &&
           pairNext.numberValue! >= 0 &&
           pairNext.numberValue! <= 99 &&
-          !(afterPair && afterPair.kind === 'keyword' && (afterPair.keyword === 'quintal' || afterPair.keyword === 'kilo' || afterPair.keyword === 'bardana'))
+          !(afterPair && ((afterPair.kind === 'keyword' && (afterPair.keyword === 'quintal' || afterPair.keyword === 'kilo')) || afterPair.darHeadKey === 'bardana'))
         ) {
           rateNum = rateNum * 100 + pairNext.numberValue!;
           rateConf = 'fuzzy';
@@ -989,7 +1136,7 @@ function parseSingleDeal(rawText: string, ctx: ParseContext): ParsedDeal {
     }
   }
 
-  // Step 6: Deductions (hamali, tulai, aadhat, bardana, mandi_fee) & bags + flagged non-rate-card charges (bhada)
+  // Step 6: Deductions (all 29+ Dar heads & custom heads) & bags + flagged non-rate-card charges (bhada)
   const deductions: Record<string, ParsedDeduction> = {};
   const unresolvedCharges: NonNullable<ParsedDeal['unresolvedCharges']> = [];
   let bagsSlot: ParsedDeal['bags'];
@@ -1028,9 +1175,9 @@ function parseSingleDeal(rawText: string, ctx: ParseContext): ParsedDeal {
       continue;
     }
 
-    if (seg.kind !== 'keyword' || !HEAD_KEYWORDS.has(seg.keyword!)) continue;
+    if (seg.kind !== 'dar_head' || !seg.darHeadKey) continue;
 
-    const headKey = seg.keyword!;
+    const headKey = seg.darHeadKey;
     const cardHead = ctx.rateCard.heads.find((h) => h.key === headKey);
     markSeg(sIdx, headKey);
     matchedCategories.add(headKey);
@@ -1071,7 +1218,6 @@ function parseSingleDeal(rawText: string, ctx: ParseContext): ParsedDeal {
     // Special case: bardana / bori:
     // Could be "bardana 40 bori 18 rupaye bori" OR "40 bori 18 rupaye bori" OR "bardana 18 rupaye bori"
     if (headKey === 'bardana') {
-      // Check if previous unconsumed segment was a number (e.g. "40 bori")
       let bagCount: number | undefined;
       let ratePaise: number | undefined;
       let conf: Confidence = seg.confidence;
@@ -1088,8 +1234,7 @@ function parseSingleDeal(rawText: string, ctx: ParseContext): ParsedDeal {
         const cur = segments[cursor]!;
         if (cur.kind === 'number') {
           const after = segments[cursor + 1];
-          if (after && after.kind === 'keyword' && after.keyword === 'bardana') {
-            // "<num> bori" -> bagCount
+          if (after && after.darHeadKey === 'bardana') {
             bagCount = Math.round(cur.numberValue!);
             markSeg(cursor, 'bardana');
             markSeg(cursor + 1, 'bardana');
@@ -1101,10 +1246,9 @@ function parseSingleDeal(rawText: string, ctx: ParseContext): ParsedDeal {
             markSeg(cursor, 'bardana');
             markSeg(cursor + 1, 'bardana');
             cursor += 2;
-            // Consume trailing per/bardana/rupee
             while (cursor < segments.length && !consumedSegs.has(cursor)) {
               const t = segments[cursor]!;
-              if (t.kind === 'keyword' && (t.keyword === 'bardana' || t.keyword === 'per' || t.keyword === 'rupee')) {
+              if (t.darHeadKey === 'bardana' || (t.kind === 'keyword' && (t.keyword === 'per' || t.keyword === 'rupee'))) {
                 markSeg(cursor, 'bardana');
                 cursor += 1;
               } else {
@@ -1144,7 +1288,7 @@ function parseSingleDeal(rawText: string, ctx: ParseContext): ParsedDeal {
       continue;
     }
 
-    // Standard head: <head> [conn] <number> [rupaye] [per] [quintal|percent] OR reverse <number> [rupaye|per|quintal|percent] <head>
+    // Standard / extended Dar head: forward or reverse rate + basis extraction
     let fwdNumIdx: number | null = null;
     if (next1 && next1.kind === 'number' && !consumedSegs.has(sIdx + 1)) {
       fwdNumIdx = sIdx + 1;
@@ -1160,33 +1304,63 @@ function parseSingleDeal(rawText: string, ctx: ParseContext): ParsedDeal {
     }
 
     if (fwdNumIdx !== null) {
-      const numSeg = segments[fwdNumIdx]!;
+      let numSeg = segments[fwdNumIdx]!;
       markSeg(fwdNumIdx, headKey);
       let conf: Confidence = seg.confidence === 'fuzzy' || numSeg.confidence === 'fuzzy' ? 'fuzzy' : 'exact';
       let basis: DeductionBasis = cardHead?.basis ?? 'per_quintal';
-      let rate =
-        basis === 'percent_of_gross' || basis === 'percent_of_weight'
-          ? Math.round(numSeg.numberValue! * 100)
-          : basis === 'per_bag_weight' || basis === 'flat_weight'
-            ? Math.round(numSeg.numberValue!)
-            : rupeesToPaise(numSeg.numberValue!);
+      let numVal = numSeg.numberValue!;
+      let explicitWeightUnit: 'kilo' | 'gram_unit' | null = null;
+      let sawPerOrRupee = false;
 
       let cursor = fwdNumIdx + 1;
+      // Support self-correction: "hamali 8 nahi 10"
+      if (
+        segments[cursor]?.kind === 'keyword' &&
+        segments[cursor]?.keyword === 'remove' &&
+        !consumedSegs.has(cursor) &&
+        segments[cursor + 1]?.kind === 'number' &&
+        !consumedSegs.has(cursor + 1)
+      ) {
+        markSeg(cursor, headKey);
+        numSeg = segments[cursor + 1]!;
+        numVal = numSeg.numberValue!;
+        if (numSeg.confidence === 'fuzzy') conf = 'fuzzy';
+        markSeg(cursor + 1, headKey);
+        cursor += 2;
+      }
+
       while (cursor < segments.length && !consumedSegs.has(cursor)) {
         const t = segments[cursor]!;
         if (t.kind === 'keyword' && t.keyword === 'percent') {
           basis = basis === 'percent_of_weight' ? 'percent_of_weight' : 'percent_of_gross';
-          rate = Math.round(numSeg.numberValue! * 100);
           if (t.confidence === 'fuzzy') conf = 'fuzzy';
           markSeg(cursor, headKey);
           cursor += 1;
         } else if (t.kind === 'keyword' && (t.keyword === 'rupee' || t.keyword === 'per')) {
+          sawPerOrRupee = true;
           markSeg(cursor, headKey);
           cursor += 1;
         } else if (t.kind === 'keyword' && t.keyword === 'quintal') {
           basis = 'per_quintal';
-          rate = rupeesToPaise(numSeg.numberValue!);
           if (t.confidence === 'fuzzy') conf = 'fuzzy';
+          markSeg(cursor, headKey);
+          cursor += 1;
+        } else if (t.kind === 'keyword' && t.keyword === 'flat_unit') {
+          basis = 'flat';
+          markSeg(cursor, headKey);
+          cursor += 1;
+        } else if (t.kind === 'keyword' && t.keyword === 'gram_unit') {
+          explicitWeightUnit = 'gram_unit';
+          basis = cardHead?.basis === 'per_bag_weight' ? 'per_bag_weight' : 'flat_weight';
+          markSeg(cursor, headKey);
+          cursor += 1;
+        } else if (t.kind === 'keyword' && t.keyword === 'kilo' && cardHead && WEIGHT_DEDUCTION_BASES.has(cardHead.basis)) {
+          explicitWeightUnit = 'kilo';
+          basis = cardHead.basis === 'per_bag_weight' ? 'per_bag_weight' : 'flat_weight';
+          markSeg(cursor, headKey);
+          cursor += 1;
+        } else if (t.darHeadKey === 'bardana' && (sawPerOrRupee || cardHead?.basis === 'per_bag' || cardHead?.basis === 'per_bag_weight')) {
+          basis = explicitWeightUnit || cardHead?.basis === 'per_bag_weight' ? 'per_bag_weight' : 'per_bag';
           markSeg(cursor, headKey);
           cursor += 1;
         } else {
@@ -1194,8 +1368,12 @@ function parseSingleDeal(rawText: string, ctx: ParseContext): ParsedDeal {
         }
       }
 
+      const effectiveNum = explicitWeightUnit === 'kilo' ? numVal * 1000 : numVal;
+      const rate = computeDeductionRate(effectiveNum, basis);
+
       deductions[headKey] = {
         key: headKey,
+        enabled: true,
         basis,
         rate,
         source: 'voice',
@@ -1203,16 +1381,42 @@ function parseSingleDeal(rawText: string, ctx: ParseContext): ParsedDeal {
         spans: headSpans,
       };
     } else {
-      // Reverse head: e.g. "8 rupaye hamali", "8 rupaye quintal hamali", "1% aadhat"
+      // Reverse head: e.g. "8 rupaye hamali", "8 rupaye quintal hamali", "1% aadhat", "250 gram namoona", "3 rupaye bori utarai"
       let rev = sIdx - 1;
       const revTrail: number[] = [];
       let revHasPercent = false;
       let revHasQuintal = false;
+      let revHasGram = false;
+      let revHasKilo = false;
+      let revHasFlat = false;
+      let revHasBagUnit = false;
+      let revHasRupeeOrPer = false;
       while (rev >= 0 && !consumedSegs.has(rev) && revTrail.length < 4) {
         const t = segments[rev]!;
-        if (t.kind === 'keyword' && (t.keyword === 'percent' || t.keyword === 'quintal' || t.keyword === 'per' || t.keyword === 'rupee')) {
+        if (
+          t.kind === 'keyword' &&
+          (t.keyword === 'percent' ||
+            t.keyword === 'quintal' ||
+            t.keyword === 'per' ||
+            t.keyword === 'rupee' ||
+            t.keyword === 'gram_unit' ||
+            t.keyword === 'flat_unit' ||
+            (t.keyword === 'kilo' && cardHead && WEIGHT_DEDUCTION_BASES.has(cardHead.basis)))
+        ) {
           if (t.keyword === 'percent') revHasPercent = true;
           if (t.keyword === 'quintal') revHasQuintal = true;
+          if (t.keyword === 'gram_unit') revHasGram = true;
+          if (t.keyword === 'kilo') revHasKilo = true;
+          if (t.keyword === 'flat_unit') revHasFlat = true;
+          if (t.keyword === 'rupee' || t.keyword === 'per') revHasRupeeOrPer = true;
+          revTrail.push(rev);
+          rev -= 1;
+        } else if (
+          t.darHeadKey === 'bardana' &&
+          segments[rev - 1]?.kind === 'keyword' &&
+          (segments[rev - 1]?.keyword === 'per' || segments[rev - 1]?.keyword === 'rupee')
+        ) {
+          revHasBagUnit = true;
           revTrail.push(rev);
           rev -= 1;
         } else {
@@ -1223,21 +1427,24 @@ function parseSingleDeal(rawText: string, ctx: ParseContext): ParsedDeal {
       if (revNum && revNum.kind === 'number') {
         markSeg(rev, headKey);
         for (const idx of revTrail) markSeg(idx, headKey);
-        let conf: Confidence = seg.confidence === 'fuzzy' || revNum.confidence === 'fuzzy' ? 'fuzzy' : 'exact';
+        const conf: Confidence = seg.confidence === 'fuzzy' || revNum.confidence === 'fuzzy' ? 'fuzzy' : 'exact';
         let basis: DeductionBasis = cardHead?.basis ?? 'per_quintal';
         if (revHasPercent) {
           basis = basis === 'percent_of_weight' ? 'percent_of_weight' : 'percent_of_gross';
         } else if (revHasQuintal) {
           basis = 'per_quintal';
+        } else if (revHasFlat) {
+          basis = 'flat';
+        } else if (revHasGram || revHasKilo) {
+          basis = revHasBagUnit || cardHead?.basis === 'per_bag_weight' ? 'per_bag_weight' : 'flat_weight';
+        } else if (revHasBagUnit || (revHasRupeeOrPer && cardHead?.basis === 'per_bag')) {
+          basis = 'per_bag';
         }
-        const rate =
-          basis === 'percent_of_gross' || basis === 'percent_of_weight'
-            ? Math.round(revNum.numberValue! * 100)
-            : basis === 'per_bag_weight' || basis === 'flat_weight'
-              ? Math.round(revNum.numberValue!)
-              : rupeesToPaise(revNum.numberValue!);
+        const effectiveNum = revHasKilo ? revNum.numberValue! * 1000 : revNum.numberValue!;
+        const rate = computeDeductionRate(effectiveNum, basis);
         deductions[headKey] = {
           key: headKey,
+          enabled: true,
           basis,
           rate,
           source: 'voice',
@@ -1254,7 +1461,7 @@ function parseSingleDeal(rawText: string, ctx: ParseContext): ParsedDeal {
     const seg = segments[sIdx]!;
     if (seg.kind === 'number' && sIdx + 1 < segments.length && !consumedSegs.has(sIdx + 1)) {
       const next = segments[sIdx + 1]!;
-      if (next.kind === 'keyword' && next.keyword === 'bardana') {
+      if (next.darHeadKey === 'bardana') {
         const bagCount = Math.round(seg.numberValue!);
         markSeg(sIdx, 'bardana');
         markSeg(sIdx + 1, 'bardana');
@@ -1617,6 +1824,7 @@ export function parseDeal(rawText: string, ctx: ParseContext): ParsedDeal {
             confidence: existing?.confidence ?? 'exact',
             spans: existing?.spans ?? [],
             source: ov.source ?? existing?.source ?? 'voice',
+            ...(ov.enabled !== undefined ? { enabled: ov.enabled } : {}),
             ...(ov.basis ? { basis: ov.basis } : {}),
             ...(ov.rate !== undefined ? { rate: ov.rate } : {}),
             ...(ov.removed ? { removed: true } : {}),

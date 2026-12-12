@@ -4,18 +4,21 @@
   "private": true,
   "workspaces": [
     "packages/core",
-    "apps/mobile"
+    "apps/mobile",
+    "apps/server"
   ],
   "scripts": {
     "postinstall": "npm run build:core",
     "build:core": "npm run build -w packages/core",
+    "build:server": "npm run build:core && npm run build -w apps/server",
     "start": "npm run build:core && npm run start -w apps/mobile",
+    "start:server": "npm run build:server && npm run start -w apps/server",
     "usb:devices": "adb devices",
     "usb:start": "adb reverse tcp:8081 tcp:8081 && npm run build:core && npm run start -w apps/mobile -- --localhost",
     "usb:logs": "adb logcat -s ReactNativeJS sherpa-onnx SpeechRecognizer AndroidRuntime:E",
     "android": "npm run build:core && npm run android -w apps/mobile",
     "build:apk": "npm run build:core && npm run build:apk -w apps/mobile",
-    "typecheck": "npm run typecheck -w packages/core && npm run typecheck -w apps/mobile",
+    "typecheck": "npm run typecheck -w packages/core && npm run typecheck -w apps/mobile && npm run typecheck -w apps/server",
     "test": "vitest run --maxWorkers=2 && node scripts/check-bans.mjs",
     "test:components": "npm run test:components -w apps/mobile",
     "lint-bans": "node scripts/check-bans.mjs",

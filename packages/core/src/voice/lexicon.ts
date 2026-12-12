@@ -22,6 +22,8 @@ export type CanonicalKeyword =
   | 'set'
   | 'village'
   | 'percent'
+  | 'gram_unit'
+  | 'flat_unit'
   | 'bhada'
   | 'prev_balance';
 
@@ -45,6 +47,8 @@ export const KEYWORD_LEXICON: Record<CanonicalKeyword, string[]> = {
   set: ['kar do', 'kardo', 'rakh do', 'कर दो', 'रख दो'],
   village: ['gaon', 'gram', 'wale', 'गाँव', 'गांव', 'गाव', 'ग्राम', 'वाले', 'निवासी'],
   percent: ['pratishat', 'percent', 'pratisat', 'fisadi', '%', 'प्रतिशत', 'फीसदी', 'फ़ीसदी', 'पर्सेंट', 'परसेंट', 'परसंट', 'परसैन्ट'],
+  gram_unit: ['grams', 'gm', 'g', 'ग्राम'],
+  flat_unit: ['flat', 'fixed', 'फ्लैट'],
   bhada: ['bhada', 'bhaada', 'kiraya', 'kiraaya', 'freight', 'भाड़ा', 'भाडा', 'किराया', 'ट्रांसपोर्ट', 'फ़्रेट'],
   prev_balance: ['pichhla', 'pichla', 'purana', 'baaki', 'baki', 'पिछला', 'पुराना', 'बाकी', 'बकाया'],
 };

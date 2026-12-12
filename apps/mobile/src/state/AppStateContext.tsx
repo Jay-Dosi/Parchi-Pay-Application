@@ -15,9 +15,10 @@ import {
   type SignUpInput,
   type TraderAccount,
 } from '../data/api';
-import { getStoredAiApiKey, setStoredAiApiKey } from '../data/assist';
 import {
   DEFAULT_ANDROID_SETTINGS,
+  getConfiguredAiBackendUrl,
+  getConfiguredGeminiApiKey,
   getIstDate,
   isLlmConfigured,
   type AndroidSettings,
@@ -46,7 +47,6 @@ interface AppStateContextValue {
   reloadBootstrap: () => Promise<void>;
   patchSettings: (patch: Partial<Settings>) => Promise<void>;
   patchAndroidSettings: (patch: Partial<AndroidSettings>) => Promise<void>;
-  saveAiKey: (key: string) => Promise<void>;
   setRateCard: (rc: RateCard) => void;
   onFarmerCreated: (f: Farmer) => void;
   onFarmerUpdated: (f: Farmer) => void;
@@ -96,15 +96,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const reloadBootstrap = useCallback(async () => {
     const acct = await api.getAuthSession();
     setDraftAccountScope(acct?.id ?? null);
-    const [b, a, key] = await Promise.all([
-      api.bootstrap(),
-      api.getAndroidSettings(),
-      getStoredAiApiKey(),
-    ]);
+    const [b, a] = await Promise.all([api.bootstrap(), api.getAndroidSettings()]);
     setBoot(b);
     setAndroidSettings(a);
     setAuthAccount(acct);
-    setLlmConfigured(isLlmConfigured({ llmAssistEnabled: a.aiAssistEnabled, anthropicApiKey: key }));
+    setLlmConfigured(
+      isLlmConfigured({
+        llmAssistEnabled: a.aiAssistEnabled,
+        apiKey: getConfiguredGeminiApiKey(),
+        backendUrl: getConfiguredAiBackendUrl(),
+      }),
+    );
   }, []);
 
   useEffect(() => {
@@ -116,16 +118,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       try {
         const acct = await api.getAuthSession();
         setDraftAccountScope(acct?.id ?? null);
-        const [b, a, key] = await Promise.all([
-          api.bootstrap(),
-          api.getAndroidSettings(),
-          getStoredAiApiKey(),
-        ]);
+        const [b, a] = await Promise.all([api.bootstrap(), api.getAndroidSettings()]);
         setBoot(b);
         setAndroidSettings(a);
         setAuthAccount(acct);
         setLlmConfigured(
-          isLlmConfigured({ llmAssistEnabled: a.aiAssistEnabled, anthropicApiKey: key }),
+          isLlmConfigured({
+            llmAssistEnabled: a.aiAssistEnabled,
+            apiKey: getConfiguredGeminiApiKey(),
+            backendUrl: getConfiguredAiBackendUrl(),
+          }),
         );
         if (a.appLock && acct) {
           setLocked(true);
@@ -167,25 +169,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     async (patch: Partial<AndroidSettings>) => {
       const next = await api.saveAndroidSettings(patch);
       setAndroidSettings(next);
-      const key = await getStoredAiApiKey();
-      setLlmConfigured(
-        isLlmConfigured({ llmAssistEnabled: next.aiAssistEnabled, anthropicApiKey: key }),
-      );
-    },
-    [],
-  );
-
-  const saveAiKey = useCallback(
-    async (key: string) => {
-      await setStoredAiApiKey(key);
       setLlmConfigured(
         isLlmConfigured({
-          llmAssistEnabled: androidSettings.aiAssistEnabled,
-          anthropicApiKey: key,
+          llmAssistEnabled: next.aiAssistEnabled,
+          apiKey: getConfiguredGeminiApiKey(),
+          backendUrl: getConfiguredAiBackendUrl(),
         }),
       );
     },
-    [androidSettings.aiAssistEnabled],
+    [],
   );
 
   const signIn = useCallback(
@@ -317,7 +309,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         reloadBootstrap,
         patchSettings,
         patchAndroidSettings,
-        saveAiKey,
         setRateCard,
         onFarmerCreated,
         onFarmerUpdated,

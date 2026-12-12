@@ -1,17 +1,26 @@
-import type {
-  DeductionOverrideInput,
-  Farmer,
-  GuardOverrideRecord,
-  JurisdictionConfig,
-  PayoutChannel,
-  PayoutRecipientInput,
-  RateCard,
-  Settlement,
-  Settings,
+import {
+  DEFAULT_COMMODITIES,
+  type DeductionOverrideInput,
+  type Farmer,
+  type GuardOverrideRecord,
+  type JurisdictionConfig,
+  type PayoutChannel,
+  type PayoutRecipientInput,
+  type RateCard,
+  type Settlement,
+  type Settings,
 } from '@parchi/core';
-import { getStoredAiApiKey, runLlmAssistParse, type AssistSuggestion } from './assist';
+import { runLlmAssistParse, type AssistSuggestion } from './assist';
 import { exportBackup, exportEncryptedBackup, restoreBackup, restoreEncryptedBackup, type BackupPayload } from './backup';
-import { DEFAULT_LLM_TIMEOUT_MS, isLlmConfigured, type AndroidSettings } from './config';
+import {
+  DEFAULT_GEMINI_MODEL,
+  DEFAULT_LLM_TIMEOUT_MS,
+  getConfiguredAiBackendUrl,
+  getConfiguredGeminiApiKey,
+  getIstDate,
+  isLlmConfigured,
+  type AndroidSettings,
+} from './config';
 import type { DbAdapter } from './db';
 import { resetDatabase, seedDemoDay } from './demo';
 import { getBootstrap, type BootstrapPayload, type TodaySettlementSummary } from './repo/bootstrap';
@@ -42,12 +51,14 @@ import { updatePayoutChunk, type ChunkPatchInput } from './services/chunks';
 import { confirmSettlement } from './services/confirm';
 import { ApiError } from './services/errors';
 import {
+  getActiveRateCard,
   getAndroidSettings,
   getAuditLogEntries,
   getChunkMetaMap,
   getJurisdictionConfig,
   getPakkiRecord,
   getSettlementById,
+  listFarmers,
   type AuditLogRow,
   type PakkiRecordRow,
 } from './services/store';
@@ -121,11 +132,16 @@ async function requireDb(explicitAccountId?: string | null): Promise<DbAdapter> 
 
 async function resolveLlmConfig(db: DbAdapter) {
   const androidSettings = await getAndroidSettings(db);
-  const apiKey = await getStoredAiApiKey();
+  const backendUrl = getConfiguredAiBackendUrl();
+  const apiKey = getConfiguredGeminiApiKey();
   return {
     llmAssistEnabled: androidSettings.aiAssistEnabled,
-    anthropicApiKey: apiKey,
-    llmModel: androidSettings.aiModel || 'claude-haiku-5-5',
+    apiKey,
+    backendUrl,
+    llmModel:
+      androidSettings.aiModel && !androidSettings.aiModel.startsWith('claude')
+        ? androidSettings.aiModel
+        : DEFAULT_GEMINI_MODEL,
     llmTimeoutMs: DEFAULT_LLM_TIMEOUT_MS,
   };
 }
@@ -143,7 +159,8 @@ export const api = {
     const demoRoutesEnabled = envDemoEnabled && (!session || isDemoAccount(session.id));
     return getBootstrap(db, {
       llmAssistEnabled: llmCfg.llmAssistEnabled,
-      anthropicApiKey: llmCfg.anthropicApiKey,
+      apiKey: llmCfg.apiKey,
+      backendUrl: llmCfg.backendUrl,
       demoRoutesEnabled,
     });
   },
@@ -291,17 +308,27 @@ export const api = {
   saveAndroidSettings: async (patch: Partial<AndroidSettings>): Promise<AndroidSettings> =>
     saveAndroidSettings(await requireDb(), patch),
 
-  assistParse: async (text: string): Promise<{ suggestion: AssistSuggestion }> => {
+  assistParse: async (
+    text: string,
+  ): Promise<{ suggestion: AssistSuggestion; provider: 'gemini'; model: string }> => {
     const db = await requireDb();
-    const llmCfg = await resolveLlmConfig(db);
-    const res = await runLlmAssistParse(text, llmCfg);
+    const [llmCfg, farmers, rateCard] = await Promise.all([
+      resolveLlmConfig(db),
+      listFarmers(db),
+      getActiveRateCard(db, getIstDate()),
+    ]);
+    const res = await runLlmAssistParse(text, llmCfg, {
+      farmers,
+      commodities: DEFAULT_COMMODITIES,
+      rateCard,
+    });
     if (!res.ok) {
       if (res.code === 'key_not_set') {
         throw new ApiError(503, 'key_not_set', 'AI assist key not set');
       }
       throw new ApiError(502, 'unavailable', 'AI assist unavailable');
     }
-    return { suggestion: res.suggestion };
+    return { suggestion: res.suggestion, provider: res.provider, model: res.model };
   },
 
   getBackup: async (): Promise<BackupPayload> => exportBackup(await requireDb()),
