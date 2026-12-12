@@ -45,6 +45,7 @@ services:
              npm run build:core &&
              rm -rf /tmp/parchi-work && mkdir -p /tmp/parchi-work/apps/mobile &&
              ln -s /app/package.json /tmp/parchi-work/package.json &&
+             ln -s /app/tsconfig.base.json /tmp/parchi-work/tsconfig.base.json &&
              ln -s /app/node_modules /tmp/parchi-work/node_modules &&
              ln -s /app/packages /tmp/parchi-work/packages &&
              tar --exclude=node_modules --exclude=android -C /app/apps/mobile -cf - . | tar -C /tmp/parchi-work/apps/mobile -xf - &&
@@ -71,6 +72,7 @@ services:
              npm run build:core &&
              rm -rf /tmp/parchi-work && mkdir -p /tmp/parchi-work/apps/mobile &&
              ln -s /app/package.json /tmp/parchi-work/package.json &&
+             ln -s /app/tsconfig.base.json /tmp/parchi-work/tsconfig.base.json &&
              ln -s /app/node_modules /tmp/parchi-work/node_modules &&
              ln -s /app/packages /tmp/parchi-work/packages &&
              tar --exclude=node_modules --exclude=android -C /app/apps/mobile -cf - . | tar -C /tmp/parchi-work/apps/mobile -xf - &&

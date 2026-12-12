@@ -63,7 +63,14 @@ function withSherpaOnnxConfig(config: ExpoConfig): ExpoConfig {
       const proguardPath = resolve(cfg.modRequest.platformProjectRoot, 'app/proguard-rules.pro');
       if (existsSync(proguardPath)) {
         const current = readFileSync(proguardPath, 'utf8');
-        const rules = ['-keep class com.sherpaonnx.** { *; }', '-keep class com.k2fsa.sherpa.onnx.** { *; }'];
+        const rules = [
+          '-keep class com.sherpaonnx.** { *; }',
+          '-keep class com.k2fsa.sherpa.onnx.** { *; }',
+          '-keep class androidx.work.** { *; }',
+          '-keep class * extends androidx.room.RoomDatabase',
+          '-keep @androidx.room.Entity class *',
+          '-dontwarn androidx.work.**',
+        ];
         const missing = rules.filter((r) => !current.includes(r));
         if (missing.length > 0) {
           writeFileSync(proguardPath, `${current.trimEnd()}\n\n# sherpa-onnx\n${missing.join('\n')}\n`, 'utf8');
