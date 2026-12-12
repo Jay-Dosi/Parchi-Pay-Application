@@ -1,0 +1,18 @@
+appId: com.parchipay.app
+---
+- launchApp
+- tapOn:
+    text: "उदाहरण बोली.*"
+- tapOn:
+    text: ".*Ramlal Depalpur wale ka soyabean.*"
+- tapOn:
+    id: "confirm-slip-btn"
+- tapOn:
+    text: "पर्ची रद्द करो"
+- inputText: "Bhav galat tha"
+- tapOn:
+    text: "पर्ची रद्द करो"
+- assertVisible: "VOID / रद्द"
+- tapOn:
+    text: "नयी पर्ची बनाएं.*"
+- assertVisible: "पुनः जारी"

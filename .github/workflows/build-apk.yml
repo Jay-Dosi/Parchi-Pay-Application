@@ -1,0 +1,145 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: 'APK variant to build (use debug once for USB dev-client live reload)'
+        type: choice
+        default: 'debug'
+        options:
+          - debug
+          - release
+          - both
+  push:
+    branches: [main]
+    paths:
+      - 'apps/mobile/**'
+      - 'packages/core/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies and build core
+        run: npm ci
+
+      - name: Verify TypeScript and tests
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Generate Android native project
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Configure Maven Central mirror for Gradle (avoid 429 rate limits)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat <<'EOF' > ~/.gradle/init.d/maven-mirror.gradle
+          def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
+          settingsEvaluated { settings ->
+            settings.pluginManagement.repositories.all { repo ->
+              if (repo instanceof MavenArtifactRepository && repo.url.toString().startsWith("https://repo.maven.apache.org/maven2")) {
+                repo.url = uri(mirrorUrl)
+              }
+            }
+          }
+          allprojects {
+            buildscript {
+              repositories.all { repo ->
+                if (repo instanceof MavenArtifactRepository && repo.url.toString().startsWith("https://repo.maven.apache.org/maven2")) {
+                  repo.url = uri(mirrorUrl)
+                }
+              }
+            }
+            repositories.all { repo ->
+              if (repo instanceof MavenArtifactRepository && repo.url.toString().startsWith("https://repo.maven.apache.org/maven2")) {
+                repo.url = uri(mirrorUrl)
+              }
+            }
+          }
+          EOF
+
+      - name: Build standalone release APK
+        if: github.event_name != 'workflow_dispatch' || inputs.variant == 'release' || inputs.variant == 'both'
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
+
+      - name: Check release APK size
+        if: github.event_name != 'workflow_dispatch' || inputs.variant == 'release' || inputs.variant == 'both'
+        run: ls -lh apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+
+      - name: Upload standalone APK artifact
+        if: github.event_name != 'workflow_dispatch' || inputs.variant == 'release' || inputs.variant == 'both'
+        uses: actions/upload-artifact@v4
+        with:
+          name: parchi-pay-android-apk
+          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Build USB Dev-Client Debug APK
+        if: github.event_name == 'workflow_dispatch' && (inputs.variant == 'debug' || inputs.variant == 'both')
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleDebug -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
+
+      - name: Check debug APK size
+        if: github.event_name == 'workflow_dispatch' && (inputs.variant == 'debug' || inputs.variant == 'both')
+        run: ls -lh apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload USB Dev-Client APK artifact
+        if: github.event_name == 'workflow_dispatch' && (inputs.variant == 'debug' || inputs.variant == 'both')
+        uses: actions/upload-artifact@v4
+        with:
+          name: parchi-pay-dev-client-apk
+          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish auto-updating README APK download release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          assets=()
+          if [ -f apps/mobile/android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk parchi-pay-release.apk
+            assets+=(parchi-pay-release.apk)
+          fi
+          if [ -f apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk ]; then
+            cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk parchi-pay-dev-client.apk
+            assets+=(parchi-pay-dev-client.apk)
+          fi
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo "No APKs built in this run; skipping release update."
+            exit 0
+          fi
+          notes="Auto-updated Android APK build from commit \`${GITHUB_SHA::7}\` on \`main\`."
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest "${assets[@]}" --clobber
+            gh release edit latest --title "Parchi-Pay Latest Android APK" --notes "$notes"
+          else
+            gh release create latest "${assets[@]}" \
+              --title "Parchi-Pay Latest Android APK" \
+              --notes "$notes"
+          fi

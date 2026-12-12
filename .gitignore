@@ -1,0 +1,60 @@
+# Dependencies & reference clone
+node_modules/
+reference/
+
+# Build & TypeScript outputs
+dist/
+build/
+web-build/
+*.tsbuildinfo
+
+# Expo & Metro
+.expo/
+.expo-shared/
+.metro-health-check*
+*.orig.*
+
+# Native Android / iOS generated folders & binaries
+android/
+ios/
+dist-apk/
+*.apk
+*.aab
+*.ipa
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p8
+*.p12
+*.pem
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+
+# Local databases & test outputs
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+coverage/
+.maestro/tests/
+maestro-report*
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo

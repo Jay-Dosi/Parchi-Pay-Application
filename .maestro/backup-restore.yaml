@@ -1,0 +1,15 @@
+appId: com.parchipay.app
+---
+- launchApp
+- tapOn:
+    text: "हिसाब"
+- tapOn:
+    text: "डेमो दिन लोड करें.*"
+- assertVisible: "12 डेमो पर्ची लोड हो गईं।"
+- tapOn:
+    text: "JSON बैकअप डाउनलोड"
+- tapOn:
+    text: "डेटा रीसेट करें"
+- assertVisible: "डेटा रीसेट हो गया।"
+- tapOn:
+    text: "JSON रीस्टोर करें"

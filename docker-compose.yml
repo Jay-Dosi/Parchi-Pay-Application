@@ -1,0 +1,92 @@
+x-shared-app: &shared-app
+  image: parchi-pay:dev
+  build:
+    context: .
+    dockerfile: Dockerfile
+  working_dir: /app
+  volumes:
+    - .:/app
+    # Keep container-compiled Linux node_modules & core build isolated from Windows/macOS host
+    - /app/node_modules
+    - /app/packages/core/node_modules
+    - /app/apps/mobile/node_modules
+    - parchi_gradle_cache:/opt/gradle-cache
+
+services:
+  test:
+    <<: *shared-app
+    command: >
+      sh -c "npm run build:core && npm run typecheck && npm test && npm run test:components"
+
+  metro:
+    <<: *shared-app
+    stdin_open: true
+    tty: true
+    ports:
+      - "8081:8081"
+    environment:
+      - REACT_NATIVE_PACKAGER_HOSTNAME=${REACT_NATIVE_PACKAGER_HOSTNAME:-localhost}
+      - ANDROID_ADB_SERVER_ADDRESS=${ANDROID_ADB_SERVER_ADDRESS:-host.docker.internal}
+    command: >
+      sh -c "npm run build:core && npm run start -w apps/mobile -- --host lan --port 8081"
+
+  apk-debug:
+    <<: *shared-app
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/packages/core/node_modules
+      - /app/apps/mobile/node_modules
+      - parchi_gradle_cache:/opt/gradle-cache
+      - ./dist-apk:/dist-apk
+    command: >
+      sh -c "mkdir -p /opt/gradle-cache/init.d /dist-apk &&
+             cp -f /opt/gradle-init/maven-mirror.gradle /opt/gradle-cache/init.d/maven-mirror.gradle &&
+             npm run build:core &&
+             rm -rf /tmp/parchi-work && mkdir -p /tmp/parchi-work/apps/mobile &&
+             ln -s /app/package.json /tmp/parchi-work/package.json &&
+             ln -s /app/node_modules /tmp/parchi-work/node_modules &&
+             ln -s /app/packages /tmp/parchi-work/packages &&
+             tar --exclude=node_modules --exclude=android -C /app/apps/mobile -cf - . | tar -C /tmp/parchi-work/apps/mobile -xf - &&
+             ln -s /app/apps/mobile/node_modules /tmp/parchi-work/apps/mobile/node_modules &&
+             cd /tmp/parchi-work/apps/mobile &&
+             npx expo prebuild --platform android --no-install --clean &&
+             cd /tmp/parchi-work/apps/mobile/android &&
+             gradle assembleDebug -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon &&
+             cp -f app/build/outputs/apk/debug/app-debug.apk /dist-apk/parchi-pay-debug.apk &&
+             ls -lh /dist-apk/parchi-pay-debug.apk"
+
+  apk-release:
+    <<: *shared-app
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/packages/core/node_modules
+      - /app/apps/mobile/node_modules
+      - parchi_gradle_cache:/opt/gradle-cache
+      - ./dist-apk:/dist-apk
+    command: >
+      sh -c "mkdir -p /opt/gradle-cache/init.d /dist-apk &&
+             cp -f /opt/gradle-init/maven-mirror.gradle /opt/gradle-cache/init.d/maven-mirror.gradle &&
+             npm run build:core &&
+             rm -rf /tmp/parchi-work && mkdir -p /tmp/parchi-work/apps/mobile &&
+             ln -s /app/package.json /tmp/parchi-work/package.json &&
+             ln -s /app/node_modules /tmp/parchi-work/node_modules &&
+             ln -s /app/packages /tmp/parchi-work/packages &&
+             tar --exclude=node_modules --exclude=android -C /app/apps/mobile -cf - . | tar -C /tmp/parchi-work/apps/mobile -xf - &&
+             ln -s /app/apps/mobile/node_modules /tmp/parchi-work/apps/mobile/node_modules &&
+             cd /tmp/parchi-work/apps/mobile &&
+             npx expo prebuild --platform android --no-install --clean &&
+             cd /tmp/parchi-work/apps/mobile/android &&
+             gradle assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon &&
+             cp -f app/build/outputs/apk/release/app-release.apk /dist-apk/parchi-pay-release.apk &&
+             ls -lh /dist-apk/parchi-pay-release.apk"
+
+  shell:
+    <<: *shared-app
+    stdin_open: true
+    tty: true
+    command: bash
+
+volumes:
+  parchi_gradle_cache:

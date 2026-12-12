@@ -1,0 +1,422 @@
+{
+  "settlement": {
+    "id": "01JEXAMPLEDETERMINISTIC0001",
+    "slipNo": "PP-261129-001",
+    "createdAt": "2026-11-29T10:00:00.000Z",
+    "mandiDate": "2026-11-29",
+    "farmerId": "f_01_ramlal_dep",
+    "commodity": "soyabean",
+    "rawUtterance": "Ramlal Depalpur wale ka soyabean 42 quintal 30 kilo, bhav 4,650, hamali 8 rupaye quintal, tulai 2, aadhat ek pratishat, chaar hazaar nagad diya.",
+    "profile": "demo",
+    "inputs": {
+      "grams": 4230000,
+      "bhavPaisePerQuintal": 465000,
+      "cashAdvancesPaise": [
+        400000
+      ],
+      "overrides": {},
+      "cashAtSettlementPaise": 0
+    },
+    "rateCardSnapshot": {
+      "id": "rc_indore_sample_v1",
+      "mandiName": "Indore (sample, editable)",
+      "effectiveFrom": "2026-11-01",
+      "rounding": "nearest_rupee",
+      "heads": [
+        {
+          "key": "hamali",
+          "labelHi": "हमाली",
+          "labelEn": "Hamali",
+          "enabled": true,
+          "basis": "per_quintal",
+          "rate": 800,
+          "bearer": "farmer",
+          "order": 1,
+          "bearerLocked": false
+        },
+        {
+          "key": "tulai",
+          "labelHi": "तुलाई",
+          "labelEn": "Tulai",
+          "enabled": true,
+          "basis": "per_quintal",
+          "rate": 200,
+          "bearer": "farmer",
+          "order": 2,
+          "bearerLocked": false
+        },
+        {
+          "key": "aadhat",
+          "labelHi": "आढ़त",
+          "labelEn": "Aadhat",
+          "enabled": true,
+          "basis": "percent_of_gross",
+          "rate": 100,
+          "bearer": "farmer",
+          "order": 3,
+          "bearerLocked": false
+        },
+        {
+          "key": "bardana",
+          "labelHi": "बारदाना",
+          "labelEn": "Bardana",
+          "enabled": true,
+          "basis": "per_bag",
+          "rate": 0,
+          "bearer": "farmer",
+          "order": 4,
+          "bearerLocked": false
+        },
+        {
+          "key": "mandi_fee",
+          "labelHi": "मंडी शुल्क",
+          "labelEn": "Mandi Fee",
+          "enabled": false,
+          "basis": "percent_of_gross",
+          "rate": 150,
+          "bearer": "buyer",
+          "order": 5,
+          "bearerLocked": false
+        },
+        {
+          "key": "utarai",
+          "labelHi": "उतराई",
+          "labelEn": "Utarai",
+          "enabled": false,
+          "basis": "per_bag",
+          "rate": 300,
+          "bearer": "farmer",
+          "order": 6,
+          "bearerLocked": false
+        },
+        {
+          "key": "chhanai",
+          "labelHi": "छनाई / सफाई",
+          "labelEn": "Chhanai / Safai",
+          "enabled": false,
+          "basis": "per_quintal",
+          "rate": 600,
+          "bearer": "farmer",
+          "order": 7,
+          "bearerLocked": false
+        },
+        {
+          "key": "bharai",
+          "labelHi": "भराई",
+          "labelEn": "Bharai",
+          "enabled": false,
+          "basis": "per_bag",
+          "rate": 300,
+          "bearer": "farmer",
+          "order": 8,
+          "bearerLocked": false
+        },
+        {
+          "key": "warai",
+          "labelHi": "वराई",
+          "labelEn": "Warai",
+          "enabled": false,
+          "basis": "per_quintal",
+          "rate": 100,
+          "bearer": "farmer",
+          "order": 9,
+          "bearerLocked": false
+        },
+        {
+          "key": "silai",
+          "labelHi": "सिलाई",
+          "labelEn": "Silai",
+          "enabled": false,
+          "basis": "per_bag",
+          "rate": 200,
+          "bearer": "buyer",
+          "order": 10,
+          "bearerLocked": false
+        },
+        {
+          "key": "ladai",
+          "labelHi": "लदाई",
+          "labelEn": "Ladai",
+          "enabled": false,
+          "basis": "per_bag",
+          "rate": 400,
+          "bearer": "buyer",
+          "order": 11,
+          "bearerLocked": false
+        },
+        {
+          "key": "thappi",
+          "labelHi": "थप्पी / चट्टाई",
+          "labelEn": "Thappi / Chattai",
+          "enabled": false,
+          "basis": "per_bag",
+          "rate": 200,
+          "bearer": "buyer",
+          "order": 12,
+          "bearerLocked": false
+        },
+        {
+          "key": "dharmakanta",
+          "labelHi": "धर्मकांटा",
+          "labelEn": "Dharmakanta",
+          "enabled": false,
+          "basis": "flat",
+          "rate": 10000,
+          "bearer": "farmer",
+          "order": 13,
+          "bearerLocked": false
+        },
+        {
+          "key": "bora_wajan",
+          "labelHi": "बोरा वजन",
+          "labelEn": "Bora Wajan",
+          "enabled": false,
+          "basis": "per_bag_weight",
+          "rate": 600,
+          "bearer": "farmer",
+          "order": 14,
+          "bearerLocked": false
+        },
+        {
+          "key": "karda",
+          "labelHi": "करदा / बटाव",
+          "labelEn": "Karda / Batav",
+          "enabled": false,
+          "basis": "percent_of_weight",
+          "rate": 100,
+          "bearer": "farmer",
+          "order": 15,
+          "bearerLocked": false
+        },
+        {
+          "key": "nami_katoti",
+          "labelHi": "नमी कटौती",
+          "labelEn": "Moisture Cut",
+          "enabled": false,
+          "basis": "percent_of_weight",
+          "rate": 100,
+          "bearer": "farmer",
+          "order": 16,
+          "bearerLocked": false
+        },
+        {
+          "key": "sookha",
+          "labelHi": "सूखा / छीजन",
+          "labelEn": "Sookha / Chheejan",
+          "enabled": false,
+          "basis": "percent_of_weight",
+          "rate": 25,
+          "bearer": "farmer",
+          "order": 17,
+          "bearerLocked": false
+        },
+        {
+          "key": "namoona",
+          "labelHi": "नमूना कटौती",
+          "labelEn": "Sample Deduction",
+          "enabled": false,
+          "basis": "flat_weight",
+          "rate": 250,
+          "bearer": "farmer",
+          "order": 18,
+          "bearerLocked": false
+        },
+        {
+          "key": "rdf",
+          "labelHi": "ग्रामीण विकास शुल्क",
+          "labelEn": "RDF / HRDF",
+          "enabled": false,
+          "basis": "percent_of_gross",
+          "rate": 200,
+          "bearer": "buyer",
+          "order": 19,
+          "bearerLocked": false
+        },
+        {
+          "key": "kkf",
+          "labelHi": "कृषक कल्याण कोष",
+          "labelEn": "KKF",
+          "enabled": false,
+          "basis": "percent_of_gross",
+          "rate": 50,
+          "bearer": "buyer",
+          "order": 20,
+          "bearerLocked": false
+        },
+        {
+          "key": "vikas",
+          "labelHi": "विकास शुल्क",
+          "labelEn": "Vikas Cess",
+          "enabled": false,
+          "basis": "percent_of_gross",
+          "rate": 50,
+          "bearer": "buyer",
+          "order": 21,
+          "bearerLocked": false
+        },
+        {
+          "key": "cow_welfare",
+          "labelHi": "गौशाला / निराश्रित शुल्क",
+          "labelEn": "Cow Welfare Cess",
+          "enabled": false,
+          "basis": "percent_of_gross",
+          "rate": 10,
+          "bearer": "buyer",
+          "order": 22,
+          "bearerLocked": false
+        },
+        {
+          "key": "awaaz",
+          "labelHi": "आवाज फंड",
+          "labelEn": "Awaaz Fund",
+          "enabled": false,
+          "basis": "percent_of_gross",
+          "rate": 50,
+          "bearer": "buyer",
+          "order": 23,
+          "bearerLocked": false
+        },
+        {
+          "key": "kasar",
+          "labelHi": "कसर / नकद छूट",
+          "labelEn": "Kasar / Cash Discount",
+          "enabled": false,
+          "basis": "flat",
+          "rate": 0,
+          "bearer": "farmer",
+          "order": 25,
+          "bearerLocked": false
+        },
+        {
+          "key": "munimi",
+          "labelHi": "मुनीमी / तहरीर",
+          "labelEn": "Munimi / Writing Fee",
+          "enabled": false,
+          "basis": "flat",
+          "rate": 1000,
+          "bearer": "farmer",
+          "order": 26,
+          "bearerLocked": false
+        },
+        {
+          "key": "dharmada",
+          "labelHi": "धर्मादा",
+          "labelEn": "Dharmada",
+          "enabled": false,
+          "basis": "flat",
+          "rate": 500,
+          "bearer": "farmer",
+          "order": 27,
+          "bearerLocked": false
+        },
+        {
+          "key": "dalali",
+          "labelHi": "दलाल / ब्रोकरेज",
+          "labelEn": "Dalali / Brokerage",
+          "enabled": false,
+          "basis": "percent_of_gross",
+          "rate": 50,
+          "bearer": "buyer",
+          "order": 28,
+          "bearerLocked": false
+        },
+        {
+          "key": "peshgi",
+          "labelHi": "पेशगी / अग्रिम व ब्याज",
+          "labelEn": "Peshgi / Advance & Interest",
+          "enabled": false,
+          "basis": "flat",
+          "rate": 0,
+          "bearer": "farmer",
+          "order": 29,
+          "bearerLocked": false
+        },
+        {
+          "key": "gst_rcm",
+          "labelHi": "GST (RCM) — कपास / तंबाकू",
+          "labelEn": "GST RCM (Cotton / Tobacco)",
+          "enabled": false,
+          "basis": "percent_of_gross",
+          "rate": 500,
+          "bearer": "buyer",
+          "order": 30,
+          "bearerLocked": false
+        }
+      ],
+      "commodityOverrides": {}
+    },
+    "lines": {
+      "gross": 19669500,
+      "deductions": [
+        {
+          "key": "hamali",
+          "labelHi": "हमाली",
+          "labelEn": "Hamali",
+          "basis": "per_quintal",
+          "rate": 800,
+          "basisText": "₹8/q",
+          "amount": 33840,
+          "source": "rate_card",
+          "bearer": "farmer",
+          "bearerLocked": false
+        },
+        {
+          "key": "tulai",
+          "labelHi": "तुलाई",
+          "labelEn": "Tulai",
+          "basis": "per_quintal",
+          "rate": 200,
+          "basisText": "₹2/q",
+          "amount": 8460,
+          "source": "rate_card",
+          "bearer": "farmer",
+          "bearerLocked": false
+        },
+        {
+          "key": "aadhat",
+          "labelHi": "आढ़त",
+          "labelEn": "Aadhat",
+          "basis": "percent_of_gross",
+          "rate": 100,
+          "basisText": "1%",
+          "amount": 196695,
+          "source": "rate_card",
+          "bearer": "farmer",
+          "bearerLocked": false
+        }
+      ],
+      "buyerCharges": [],
+      "totalDeductions": 238995,
+      "net": 19430505,
+      "cashPaid": 400000,
+      "balance": 19030505,
+      "roundOff": -5,
+      "payable": 19030500,
+      "carryForward": 0
+    },
+    "payout": {
+      "chunks": [
+        {
+          "id": "01JEXAMPLECHUNK0000000001",
+          "seq": 1,
+          "amountPaise": 10000000,
+          "channel": "upi",
+          "status": "pending",
+          "upiLink": "upi://pay?pa=ramlal.patidar%40upi&pn=Ramlal%20Patidar&am=100000.00&cu=INR&tn=PP-261129-001"
+        },
+        {
+          "id": "01JEXAMPLECHUNK0000000002",
+          "seq": 2,
+          "amountPaise": 9030500,
+          "channel": "upi",
+          "status": "pending",
+          "upiLink": "upi://pay?pa=ramlal.patidar%40upi&pn=Ramlal%20Patidar&am=90305.00&cu=INR&tn=PP-261129-001"
+        }
+      ]
+    },
+    "verifyCode": "18819288",
+    "status": "confirmed"
+  },
+  "canonicalPayload": "{\"commodity\":\"soyabean\",\"createdAt\":\"2026-11-29T10:00:00.000Z\",\"farmerId\":\"f_01_ramlal_dep\",\"id\":\"01JEXAMPLEDETERMINISTIC0001\",\"inputs\":{\"bhavPaisePerQuintal\":465000,\"cashAdvancesPaise\":[400000],\"cashAtSettlementPaise\":0,\"grams\":4230000,\"overrides\":{}},\"lines\":{\"balance\":19030505,\"buyerCharges\":[],\"carryForward\":0,\"cashPaid\":400000,\"deductions\":[{\"amount\":33840,\"basis\":\"per_quintal\",\"basisText\":\"₹8/q\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"key\":\"hamali\",\"labelEn\":\"Hamali\",\"labelHi\":\"हमाली\",\"rate\":800,\"source\":\"rate_card\"},{\"amount\":8460,\"basis\":\"per_quintal\",\"basisText\":\"₹2/q\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"key\":\"tulai\",\"labelEn\":\"Tulai\",\"labelHi\":\"तुलाई\",\"rate\":200,\"source\":\"rate_card\"},{\"amount\":196695,\"basis\":\"percent_of_gross\",\"basisText\":\"1%\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"key\":\"aadhat\",\"labelEn\":\"Aadhat\",\"labelHi\":\"आढ़त\",\"rate\":100,\"source\":\"rate_card\"}],\"gross\":19669500,\"net\":19430505,\"payable\":19030500,\"roundOff\":-5,\"totalDeductions\":238995},\"mandiDate\":\"2026-11-29\",\"payoutAmounts\":[{\"amountPaise\":10000000,\"seq\":1},{\"amountPaise\":9030500,\"seq\":2}],\"profile\":\"demo\",\"rateCardSnapshot\":{\"commodityOverrides\":{},\"effectiveFrom\":\"2026-11-01\",\"heads\":[{\"basis\":\"per_quintal\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"enabled\":true,\"key\":\"hamali\",\"labelEn\":\"Hamali\",\"labelHi\":\"हमाली\",\"order\":1,\"rate\":800},{\"basis\":\"per_quintal\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"enabled\":true,\"key\":\"tulai\",\"labelEn\":\"Tulai\",\"labelHi\":\"तुलाई\",\"order\":2,\"rate\":200},{\"basis\":\"percent_of_gross\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"enabled\":true,\"key\":\"aadhat\",\"labelEn\":\"Aadhat\",\"labelHi\":\"आढ़त\",\"order\":3,\"rate\":100},{\"basis\":\"per_bag\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"enabled\":true,\"key\":\"bardana\",\"labelEn\":\"Bardana\",\"labelHi\":\"बारदाना\",\"order\":4,\"rate\":0},{\"basis\":\"percent_of_gross\",\"bearer\":\"buyer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"mandi_fee\",\"labelEn\":\"Mandi Fee\",\"labelHi\":\"मंडी शुल्क\",\"order\":5,\"rate\":150},{\"basis\":\"per_bag\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"utarai\",\"labelEn\":\"Utarai\",\"labelHi\":\"उतराई\",\"order\":6,\"rate\":300},{\"basis\":\"per_quintal\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"chhanai\",\"labelEn\":\"Chhanai / Safai\",\"labelHi\":\"छनाई / सफाई\",\"order\":7,\"rate\":600},{\"basis\":\"per_bag\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"bharai\",\"labelEn\":\"Bharai\",\"labelHi\":\"भराई\",\"order\":8,\"rate\":300},{\"basis\":\"per_quintal\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"warai\",\"labelEn\":\"Warai\",\"labelHi\":\"वराई\",\"order\":9,\"rate\":100},{\"basis\":\"per_bag\",\"bearer\":\"buyer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"silai\",\"labelEn\":\"Silai\",\"labelHi\":\"सिलाई\",\"order\":10,\"rate\":200},{\"basis\":\"per_bag\",\"bearer\":\"buyer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"ladai\",\"labelEn\":\"Ladai\",\"labelHi\":\"लदाई\",\"order\":11,\"rate\":400},{\"basis\":\"per_bag\",\"bearer\":\"buyer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"thappi\",\"labelEn\":\"Thappi / Chattai\",\"labelHi\":\"थप्पी / चट्टाई\",\"order\":12,\"rate\":200},{\"basis\":\"flat\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"dharmakanta\",\"labelEn\":\"Dharmakanta\",\"labelHi\":\"धर्मकांटा\",\"order\":13,\"rate\":10000},{\"basis\":\"per_bag_weight\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"bora_wajan\",\"labelEn\":\"Bora Wajan\",\"labelHi\":\"बोरा वजन\",\"order\":14,\"rate\":600},{\"basis\":\"percent_of_weight\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"karda\",\"labelEn\":\"Karda / Batav\",\"labelHi\":\"करदा / बटाव\",\"order\":15,\"rate\":100},{\"basis\":\"percent_of_weight\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"nami_katoti\",\"labelEn\":\"Moisture Cut\",\"labelHi\":\"नमी कटौती\",\"order\":16,\"rate\":100},{\"basis\":\"percent_of_weight\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"sookha\",\"labelEn\":\"Sookha / Chheejan\",\"labelHi\":\"सूखा / छीजन\",\"order\":17,\"rate\":25},{\"basis\":\"flat_weight\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"namoona\",\"labelEn\":\"Sample Deduction\",\"labelHi\":\"नमूना कटौती\",\"order\":18,\"rate\":250},{\"basis\":\"percent_of_gross\",\"bearer\":\"buyer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"rdf\",\"labelEn\":\"RDF / HRDF\",\"labelHi\":\"ग्रामीण विकास शुल्क\",\"order\":19,\"rate\":200},{\"basis\":\"percent_of_gross\",\"bearer\":\"buyer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"kkf\",\"labelEn\":\"KKF\",\"labelHi\":\"कृषक कल्याण कोष\",\"order\":20,\"rate\":50},{\"basis\":\"percent_of_gross\",\"bearer\":\"buyer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"vikas\",\"labelEn\":\"Vikas Cess\",\"labelHi\":\"विकास शुल्क\",\"order\":21,\"rate\":50},{\"basis\":\"percent_of_gross\",\"bearer\":\"buyer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"cow_welfare\",\"labelEn\":\"Cow Welfare Cess\",\"labelHi\":\"गौशाला / निराश्रित शुल्क\",\"order\":22,\"rate\":10},{\"basis\":\"percent_of_gross\",\"bearer\":\"buyer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"awaaz\",\"labelEn\":\"Awaaz Fund\",\"labelHi\":\"आवाज फंड\",\"order\":23,\"rate\":50},{\"basis\":\"flat\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"kasar\",\"labelEn\":\"Kasar / Cash Discount\",\"labelHi\":\"कसर / नकद छूट\",\"order\":25,\"rate\":0},{\"basis\":\"flat\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"munimi\",\"labelEn\":\"Munimi / Writing Fee\",\"labelHi\":\"मुनीमी / तहरीर\",\"order\":26,\"rate\":1000},{\"basis\":\"flat\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"dharmada\",\"labelEn\":\"Dharmada\",\"labelHi\":\"धर्मादा\",\"order\":27,\"rate\":500},{\"basis\":\"percent_of_gross\",\"bearer\":\"buyer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"dalali\",\"labelEn\":\"Dalali / Brokerage\",\"labelHi\":\"दलाल / ब्रोकरेज\",\"order\":28,\"rate\":50},{\"basis\":\"flat\",\"bearer\":\"farmer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"peshgi\",\"labelEn\":\"Peshgi / Advance & Interest\",\"labelHi\":\"पेशगी / अग्रिम व ब्याज\",\"order\":29,\"rate\":0},{\"basis\":\"percent_of_gross\",\"bearer\":\"buyer\",\"bearerLocked\":false,\"enabled\":false,\"key\":\"gst_rcm\",\"labelEn\":\"GST RCM (Cotton / Tobacco)\",\"labelHi\":\"GST (RCM) — कपास / तंबाकू\",\"order\":30,\"rate\":500}],\"id\":\"rc_indore_sample_v1\",\"mandiName\":\"Indore (sample, editable)\",\"rounding\":\"nearest_rupee\"},\"rawUtterance\":\"Ramlal Depalpur wale ka soyabean 42 quintal 30 kilo, bhav 4,650, hamali 8 rupaye quintal, tulai 2, aadhat ek pratishat, chaar hazaar nagad diya.\",\"slipNo\":\"PP-261129-001\"}",
+  "expectedVerifyCode": "18819288"
+}

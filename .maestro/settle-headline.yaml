@@ -1,0 +1,13 @@
+appId: com.parchipay.app
+---
+- launchApp
+- assertVisible: "बोलिए"
+- tapOn:
+    text: "उदाहरण बोली.*"
+- tapOn:
+    text: ".*Ramlal Depalpur wale ka soyabean.*"
+- assertVisible: "1,90,305"
+- tapOn:
+    id: "confirm-slip-btn"
+- assertVisible: "PP-"
+- assertVisible: "₹1,90,305.00"

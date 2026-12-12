@@ -1,0 +1,37 @@
+{
+  "name": "parchi-pay-android",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/core",
+    "apps/mobile"
+  ],
+  "scripts": {
+    "postinstall": "npm run build:core",
+    "build:core": "npm run build -w packages/core",
+    "start": "npm run build:core && npm run start -w apps/mobile",
+    "usb:devices": "adb devices",
+    "usb:start": "adb reverse tcp:8081 tcp:8081 && npm run build:core && npm run start -w apps/mobile -- --localhost",
+    "usb:logs": "adb logcat -s ReactNativeJS sherpa-onnx SpeechRecognizer AndroidRuntime:E",
+    "android": "npm run build:core && npm run android -w apps/mobile",
+    "build:apk": "npm run build:core && npm run build:apk -w apps/mobile",
+    "typecheck": "npm run typecheck -w packages/core && npm run typecheck -w apps/mobile",
+    "test": "vitest run --maxWorkers=2 && node scripts/check-bans.mjs",
+    "test:components": "npm run test:components -w apps/mobile",
+    "lint-bans": "node scripts/check-bans.mjs",
+    "make-icons": "node scripts/make-icons.mjs"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.10.0",
+    "sharp": "^0.35.6",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.0"
+  },
+  "optionalDependencies": {
+    "better-sqlite3": "^13.2.0"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

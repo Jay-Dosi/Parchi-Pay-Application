@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pakki Parchi Verification · पर्ची-पे</title>
+  <style>
+    :root {
+      --paper: #F2EDE3;
+      --sheet: #FFFCF6;
+      --ink: #24231F;
+      --ink2: #575249;
+      --rule: #D8CEBC;
+      --stamp: #A62B1F;
+      --ok: #265C32;
+      --warn: #8B5B00;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 16px;
+      background: var(--paper); color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.45;
+    }
+    .wrap { max-width: 680px; margin: 0 auto; }
+    .card {
+      background: var(--sheet);
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      padding: 18px;
+      margin-bottom: 14px;
+    }
+    .badge {
+      display: inline-block; padding: 6px 10px; border-radius: 4px;
+      font-weight: 700; font-size: 13px; border: 1px solid currentColor;
+    }
+    .ok { color: var(--ok); background: #EEF6EF; }
+    .bad { color: var(--stamp); background: #FBECEA; }
+    .warn { color: var(--warn); background: #FBF4E4; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+    th, td { border-bottom: 1px solid var(--rule); padding: 7px 4px; text-align: left; }
+    th:last-child, td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .muted { color: var(--ink2); font-size: 12px; }
+    button {
+      background: var(--ink); color: var(--sheet); border: 0; border-radius: 5px;
+      padding: 9px 14px; font-size: 13px; font-weight: 600; cursor: pointer; margin-right: 8px; margin-top: 8px;
+    }
+    button.secondary { background: var(--sheet); color: var(--ink); border: 1px solid var(--rule); }
+    button.danger { background: var(--stamp); color: var(--sheet); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h2 style="margin:0 0 4px 0;">पक्की पर्ची सत्यापन · Pakki Parchi Verify</h2>
+      <p class="muted" style="margin:0;">Independent cryptographic verification of signed Parchi-Pay mandi settlement records.</p>
+    </div>
+
+    <div id="statusCard" class="card">
+      <div id="statusBadge" class="badge warn">Checking signature…</div>
+      <p id="statusDetail" class="muted" style="margin:10px 0 0 0;"></p>
+    </div>
+
+    <div id="slipCard" class="card" style="display:none;">
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <div>
+          <strong id="firmName"></strong><br />
+          <span class="muted" id="mandiMeta"></span>
+        </div>
+        <div class="mono" style="text-align:right;">
+          <strong id="slipNo"></strong><br />
+          <span class="muted" id="slipDate"></span>
+        </div>
+      </div>
+      <hr style="border:0;border-top:1px solid var(--rule);margin:12px 0;" />
+      <p style="margin:4px 0;"><strong>Farmer:</strong> <span id="farmerDisplay"></span></p>
+      <p style="margin:4px 0;"><strong>Produce:</strong> <span id="produceDisplay"></span></p>
+      <p style="margin:4px 0;"><strong>Status:</strong> <span id="slipStatus"></span> · <strong>Payment:</strong> <span id="payStatus"></span></p>
+
+      <table>
+        <thead><tr><th>Particulars</th><th>Basis</th><th>Amount (₹)</th></tr></thead>
+        <tbody id="linesBody"></tbody>
+      </table>
+
+      <div style="margin-top:12px;">
+        <button id="tamperBtn" class="danger">Simulate ₹100 Alteration (Demo Tamper Test)</button>
+        <button id="restoreBtn" class="secondary" style="display:none;">Restore Original Payload</button>
+      </div>
+      <div style="margin-top:10px;">
+        <button id="ackBtn" class="secondary">Farmer Acknowledge Details</button>
+        <button id="disputeBtn" class="secondary">Report Discrepancy</button>
+        <p id="farmerActionNote" class="muted"></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <strong>What This Verification Proves — and What It Does Not</strong>
+      <ul class="muted" style="padding-left:18px;margin:8px 0 0 0;">
+        <li><strong>Proves:</strong> The settlement slip payload matches the registered firm's Ed25519 digital signature and has not been altered since issuance.</li>
+        <li><strong>Does NOT prove:</strong> Physical weighbridge accuracy, actual bank/UPI money receipt, or statutory legal compliance under mandi bye-laws.</li>
+        <li>Farmer acknowledgement records review of slip figures only and is not automatic payment confirmation.</li>
+      </ul>
+    </div>
+  </div>
+
+  <script type="module">
+    function sortValue(val) {
+      if (val === null || typeof val !== 'object') return val;
+      if (Array.isArray(val)) return val.map(sortValue);
+      const out = {};
+      for (const k of Object.keys(val).sort()) {
+        if (val[k] !== undefined) out[k] = sortValue(val[k]);
+      }
+      return out;
+    }
+    const canonicalJson = (v) => JSON.stringify(sortValue(v));
+    const b64uToBytes = (b64u) => {
+      const b64 = b64u.replace(/-/g, '+').replace(/_/g, '/');
+      const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+      const bin = atob(b64 + pad);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return arr;
+    };
+    const inr = (p) => '₹' + (p / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    async function verifyEd25519(msgBytes, sigBytes, pubBytes) {
+      if (globalThis.crypto?.subtle) {
+        try {
+          const key = await crypto.subtle.importKey('raw', pubBytes, { name: 'Ed25519' }, false, ['verify']);
+          return await crypto.subtle.verify('Ed25519', key, sigBytes, msgBytes);
+        } catch {
+          // Fallback to @noble/ed25519 ESM if browser lacks native WebCrypto Ed25519
+        }
+      }
+      const ed = await import('https://esm.sh/@noble/ed25519@3.2.0');
+      const { sha512 } = await import('https://esm.sh/@noble/hashes@2.5.0/sha2.js');
+      ed.hashes.sha512 = sha512;
+      return ed.verify(sigBytes, msgBytes, pubBytes);
+    }
+
+    const params = new URLSearchParams(location.search);
+    const pParam = params.get('p');
+    const sParam = params.get('s');
+    const badge = document.getElementById('statusBadge');
+    const detail = document.getElementById('statusDetail');
+
+    let originalPayload = null;
+    let sigStr = sParam || '';
+
+    async function runCheck(payloadObj) {
+      try {
+        const msgBytes = new TextEncoder().encode(canonicalJson(payloadObj));
+        const sigBytes = b64uToBytes(sigStr);
+        const pubBytes = b64uToBytes(payloadObj.issuer.publicKeyB64Url);
+        const ok = await verifyEd25519(msgBytes, sigBytes, pubBytes);
+        if (ok) {
+          badge.className = payloadObj.status === 'void' ? 'badge warn' : 'badge ok';
+          badge.textContent = payloadObj.status === 'void'
+            ? 'VERIFIED SIGNATURE — SLIP VOIDED'
+            : 'PAKKI PARCHI VERIFIED (ED25519)';
+          detail.textContent = `Issuer Key ID: ${payloadObj.issuer.keyId} · Settlement ID: ${payloadObj.settlementId}`;
+        } else {
+          badge.className = 'badge bad';
+          badge.textContent = 'VERIFICATION FAILED — PAYLOAD ALTERED OR INVALID SIGNATURE';
+          detail.textContent = 'The digital signature does not match this payload.';
+        }
+      } catch (e) {
+        badge.className = 'badge bad';
+        badge.textContent = 'VERIFICATION ERROR';
+        detail.textContent = String(e);
+      }
+    }
+
+    function renderPayload(p) {
+      document.getElementById('slipCard').style.display = 'block';
+      document.getElementById('firmName').textContent = `${p.issuer.firmNameHi} · ${p.issuer.firmNameEn}`;
+      document.getElementById('mandiMeta').textContent = `${p.issuer.mandiNameEn} (${p.issuer.stateCode}) · Lic ${p.issuer.licenceNo} · Key ${p.issuer.keyId}`;
+      document.getElementById('slipNo').textContent = p.slipNo;
+      document.getElementById('slipDate').textContent = p.mandiDate;
+      document.getElementById('farmerDisplay').textContent = p.farmerDisplay;
+      document.getElementById('produceDisplay').textContent = `${p.commodity} · ${(p.grams / 100000).toFixed(2)} q @ ${inr(p.bhavPaisePerQuintal)}/q`;
+      document.getElementById('slipStatus').textContent = p.status.toUpperCase() + (p.supersededBy ? ` (Reissued as ${p.supersededBy})` : '');
+      document.getElementById('payStatus').textContent = p.paymentStatusSummary;
+
+      const body = document.getElementById('linesBody');
+      body.innerHTML = '';
+      const addRow = (a, b, c, bold = false) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${bold ? '<strong>' : ''}${a}${bold ? '</strong>' : ''}</td><td>${b}</td><td>${bold ? '<strong>' : ''}${c}${bold ? '</strong>' : ''}</td>`;
+        body.appendChild(tr);
+      };
+      addRow('Gross Produce Value', `${(p.grams / 100000).toFixed(2)} q`, inr(p.grossPaise));
+      for (const d of p.deductions) addRow(`Deduction: ${d.labelEn}`, d.basisText, '-' + inr(d.amountPaise));
+      for (const bc of p.buyerCharges || []) addRow(`Buyer-borne: ${bc.labelEn}`, bc.basisText + ' (Buyer)', inr(bc.amountPaise));
+      addRow('Advance Adjusted', 'Cash/Advance', '-' + inr(p.cashPaidPaise));
+      addRow('Net Payable', p.status === 'void' ? 'VOID' : 'Verified Amount', inr(p.payablePaise), true);
+    }
+
+    if (!pParam || !sParam) {
+      badge.className = 'badge warn';
+      badge.textContent = 'No signed Pakki Parchi payload in URL';
+      detail.textContent = 'Scan a Pakki Parchi QR code generated by Parchi-Pay Android.';
+    } else {
+      try {
+        const json = new TextDecoder().decode(b64uToBytes(pParam));
+        originalPayload = JSON.parse(json);
+        renderPayload(originalPayload);
+        await runCheck(originalPayload);
+      } catch (err) {
+        badge.className = 'badge bad';
+        badge.textContent = 'MALFORMED QR PAYLOAD';
+        detail.textContent = String(err);
+      }
+    }
+
+    document.getElementById('tamperBtn').addEventListener('click', async () => {
+      if (!originalPayload) return;
+      const tampered = { ...originalPayload, payablePaise: originalPayload.payablePaise + 10000 };
+      renderPayload(tampered);
+      await runCheck(tampered);
+      document.getElementById('restoreBtn').style.display = 'inline-block';
+    });
+
+    document.getElementById('restoreBtn').addEventListener('click', async () => {
+      if (!originalPayload) return;
+      renderPayload(originalPayload);
+      await runCheck(originalPayload);
+      document.getElementById('restoreBtn').style.display = 'none';
+    });
+
+    document.getElementById('ackBtn').addEventListener('click', () => {
+      document.getElementById('farmerActionNote').textContent =
+        'Acknowledgement noted locally in browser (review of slip figures only; not automatic payment confirmation).';
+    });
+
+    document.getElementById('disputeBtn').addEventListener('click', () => {
+      if (!originalPayload) return;
+      const msg = `Discrepancy report for ${originalPayload.slipNo} (${originalPayload.issuer.firmNameEn}): please inspect payable ${inr(originalPayload.payablePaise)}.`;
+      document.getElementById('farmerActionNote').textContent = msg;
+    });
+  </script>
+</body>
+</html>
