@@ -42,11 +42,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.panel,
     padding: gap.g4,
     overflow: 'hidden',
-    shadowColor: colors.ink,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.07,
-    shadowRadius: 6,
-    elevation: 2,
   },
   header: {
     flexDirection: 'row',

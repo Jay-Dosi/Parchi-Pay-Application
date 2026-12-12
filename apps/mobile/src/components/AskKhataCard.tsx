@@ -138,7 +138,7 @@ export function AskKhataCard({
           accessibilityLabel={listening ? 'Stop listening' : question.trim() ? (isHi ? 'पूछें' : 'Ask') : (isHi ? 'आवाज़ से पूछें' : 'Ask by voice')}
         >
           <Text style={[textStyles.labelEn, styles.micIcon, listening && styles.micIconActive]}>
-            {busy ? '…' : listening ? '⏹' : question.trim() ? '→' : '🎤'}
+            {busy ? '…' : listening ? '[]' : question.trim() ? '→' : 'mic'}
           </Text>
         </Pressable>
       </View>

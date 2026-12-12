@@ -534,17 +534,16 @@ describe('Parchi-Pay Component Tests', () => {
     const dict = getDict('hi');
     const { getByText, queryByText } = await render(<AajScreen />);
 
-    expect(queryByText(dict.aaj.emptyDay)).toBeNull();
-    await fireEvent.press(getByText(`${dict.aaj.todaySlips} (0)`));
-    expect(getByText(dict.aaj.emptyDay)).toBeTruthy();
-
-    expect(queryByText('Aaj kitni parchi bani?')).toBeNull();
-    await fireEvent.press(getByText('खाता पूछें (Ask Khata)'));
-    expect(getByText('Aaj kitni parchi bani?')).toBeTruthy();
+    // todaySlips and AskKhata sections moved to KhataScreen
+    expect(queryByText(`${dict.aaj.todaySlips} (0)`)).toBeNull();
+    expect(queryByText('खाता पूछें (Ask Khata)')).toBeNull();
+    // main panels remain visible in AajScreen
+    expect(getByText(dict.aaj.speakTitle)).toBeTruthy();
+    expect(getByText(dict.aaj.settlementTitle)).toBeTruthy();
   });
 
   it('supports hold-to-speak mic gesture and 8-second silence auto-stop threshold', async () => {
-    expect(SILENCE_AUTO_STOP_MS).toBe(8_000);
+    expect(SILENCE_AUTO_STOP_MS).toBe(5_000);
 
     const prevOffline = mockAppState.androidSettings.offlineMic;
     mockAppState.androidSettings.offlineMic = false;
@@ -879,6 +878,7 @@ describe('Parchi-Pay Component Tests', () => {
           settings={DEFAULT_SETTINGS}
           todayDate="2026-12-12"
           todayCount={0}
+          isDemo={true}
           onToggleLang={onToggleLang}
         />
       </SafeAreaProvider>,

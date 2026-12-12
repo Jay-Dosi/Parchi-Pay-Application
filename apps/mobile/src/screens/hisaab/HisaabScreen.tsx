@@ -693,8 +693,8 @@ export function HisaabScreen() {
             {syncResult && (
               <Text style={[textStyles.labelEn, syncResult.ok ? styles.syncOk : styles.syncErr]}>
                 {syncResult.ok
-                  ? `✓ pushed ${Object.values(syncResult.pushed).reduce((a, b) => a + b, 0)} · pulled ${Object.values(syncResult.pulled).reduce((a, b) => a + b, 0)}`
-                  : `✗ ${syncResult.errors[0]}`}
+                  ? `OK pushed ${Object.values(syncResult.pushed).reduce((a, b) => a + b, 0)} · pulled ${Object.values(syncResult.pulled).reduce((a, b) => a + b, 0)}`
+                  : `ERR ${syncResult.errors[0]}`}
               </Text>
             )}
           </View>

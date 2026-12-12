@@ -115,7 +115,7 @@ async function callGeminiRag(
         signal: controller.signal,
       });
       if (!resp.ok) return null;
-      parsed = (await resp.json()) as typeof parsed;
+      parsed = (await resp.json()) as { answerHi?: string; answerEn?: string; outOfScope?: boolean } | null;
     } else {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const resp = await fetch(endpoint, {
@@ -141,7 +141,7 @@ async function callGeminiRag(
       if (!rawText) return null;
       // Strip markdown code fences if Gemini wraps in ```json ... ```
       const clean = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-      parsed = JSON.parse(clean) as typeof parsed;
+      parsed = JSON.parse(clean) as { answerHi?: string; answerEn?: string; outOfScope?: boolean } | null;
     }
 
     if (!parsed?.answerHi || !parsed?.answerEn) return null;

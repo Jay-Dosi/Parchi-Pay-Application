@@ -61,7 +61,7 @@ export function VerifyScreen({ embedded = false }: { embedded?: boolean }) {
     if (embedded) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!navigation.isFocused()) return false;
-      navigation.navigate('HisaabMain');
+      navigation.goBack();
       return true;
     });
     return () => sub.remove();
