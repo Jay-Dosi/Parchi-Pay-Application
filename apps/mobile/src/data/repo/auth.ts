@@ -130,10 +130,10 @@ export async function ensureDemoAccountExists(db: DbAdapter): Promise<TraderAcco
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
-      'रामेश्वर पाटीदार (Sample)',
+      'रामेश्वर पाटीदार',
       DEMO_ACCOUNT_PHONE,
-      'श्री गणेश आढ़त (sample)',
-      'Sri Ganesh Aadhat (sample)',
+      'श्री गणेश आढ़त',
+      'Sri Ganesh Aadhat',
       'Indore Mandi',
       saltB64Url,
       hashB64Url,
@@ -143,10 +143,10 @@ export async function ensureDemoAccountExists(db: DbAdapter): Promise<TraderAcco
   );
   return {
     id,
-    name: 'रामेश्वर पाटीदार (Sample)',
+    name: 'रामेश्वर पाटीदार',
     phone: DEMO_ACCOUNT_PHONE,
-    firmNameHi: 'श्री गणेश आढ़त (sample)',
-    firmNameEn: 'Sri Ganesh Aadhat (sample)',
+    firmNameHi: 'श्री गणेश आढ़त',
+    firmNameEn: 'Sri Ganesh Aadhat',
     mandiName: 'Indore Mandi',
     workspaceDb,
     createdAt: now,

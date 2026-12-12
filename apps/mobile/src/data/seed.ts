@@ -8,12 +8,12 @@ import { DEFAULT_ANDROID_SETTINGS, getIstDate } from './config';
 import type { DbAdapter } from './db';
 
 export const DEFAULT_SETTINGS: Settings = {
-  firmNameHi: 'श्री गणेश आढ़त (sample)',
-  firmNameEn: 'Sri Ganesh Aadhat (sample)',
-  proprietor: 'रामेश्वर पाटीदार (sample)',
+  firmNameHi: 'श्री गणेश आढ़त',
+  firmNameEn: 'Sri Ganesh Aadhat',
+  proprietor: 'रामेश्वर पाटीदार',
   mandiNameHi: 'कृषि उपज मंडी, इंदौर',
   mandiNameEn: 'Krishi Upaj Mandi, Indore',
-  licenceNo: 'MP-IND-0421 (sample)',
+  licenceNo: 'MP-IND-0421',
   uiLang: 'hi',
   slipSize: 'a5',
   upiCapPaise: 10_000_000,

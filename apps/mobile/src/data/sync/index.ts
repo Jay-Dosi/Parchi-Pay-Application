@@ -1,3 +1,2 @@
-export { isSupabaseConfigured, resetSupabaseCache } from './supabaseClient';
-export { syncAll, pushSettingsToCloud, type SyncResult } from './syncEngine';
-export { getConfiguredSupabaseUrl, getConfiguredSupabaseAnonKey } from './syncConfig';
+export { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
+export { syncAll, type SyncResult } from './syncEngine';

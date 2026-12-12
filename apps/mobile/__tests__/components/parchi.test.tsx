@@ -164,6 +164,7 @@ const mockAppState = {
   setRateCard: jest.fn(),
   onFarmerCreated: jest.fn(),
   onFarmerUpdated: jest.fn(),
+  onCommodityAdded: jest.fn(),
   onSettlementConfirmed: jest.fn(),
   onSettlementUpdated: jest.fn(),
   setSupersedesTarget: jest.fn(),
@@ -177,7 +178,7 @@ jest.mock('../../src/state/AppStateContext', () => ({
 jest.setTimeout(15000);
 
 describe('Parchi-Pay Component Tests', () => {
-  it('parses TextInput utterance and explains when AI assist is disabled', async () => {
+  it('parses TextInput utterance and fills parchi fields (AI is always-on with local fallback)', async () => {
     const { getByLabelText, getByText, getByTestId, queryByText } = await render(<AajScreen />);
 
     const input = getByLabelText('बोलिए');
@@ -190,7 +191,6 @@ describe('Parchi-Pay Component Tests', () => {
     });
 
     expect(getByText('₹1,90,305')).toBeTruthy();
-    expect(getByText(getAndroidDict('hi').aiAssistOffLabel)).toBeTruthy();
     expect(queryByText(/मंडी गार्ड जांच|Mandi Guard/)).toBeNull();
 
     const confirmBtn = getByTestId('confirm-slip-btn');
@@ -542,8 +542,8 @@ describe('Parchi-Pay Component Tests', () => {
     expect(getByText('Aaj kitni parchi bani?')).toBeTruthy();
   });
 
-  it('supports hold-to-speak mic gesture and 5-second silence auto-stop threshold', async () => {
-    expect(SILENCE_AUTO_STOP_MS).toBe(5_000);
+  it('supports hold-to-speak mic gesture and 8-second silence auto-stop threshold', async () => {
+    expect(SILENCE_AUTO_STOP_MS).toBe(8_000);
 
     const prevOffline = mockAppState.androidSettings.offlineMic;
     mockAppState.androidSettings.offlineMic = false;
@@ -590,7 +590,7 @@ describe('Parchi-Pay Component Tests', () => {
         listeners['volumechange']?.({ value: 8 });
       });
 
-      // After 3 seconds (less than 5s), it must NOT stop
+      // After 3 seconds (less than 8s), it must NOT stop
       await act(async () => {
         jest.advanceTimersByTime(3_000);
       });
@@ -603,9 +603,9 @@ describe('Parchi-Pay Component Tests', () => {
         listeners['volumechange']?.({ value: 8 });
       });
 
-      // After 5 full seconds of silence, auto-stop triggers
+      // After 8 full seconds of silence, auto-stop triggers
       await act(async () => {
-        jest.advanceTimersByTime(2_100);
+        jest.advanceTimersByTime(8_100);
       });
       expect(stopMock).toHaveBeenCalledTimes(1);
       await act(async () => {
@@ -790,9 +790,10 @@ describe('Parchi-Pay Component Tests', () => {
           isFinal: true,
         });
         listeners['end']?.();
+        await new Promise((resolve) => setTimeout(resolve, 60));
       });
 
-      expect(await findByText(getAndroidDict('hi').aiOfflineFallback)).toBeTruthy();
+      expect(await findByText(getAndroidDict('hi').aiOfflineFallback, { exact: false })).toBeTruthy();
       expect(getAllByText('छनाई / सफाई').length).toBeGreaterThanOrEqual(1);
       expect(getAllByText('₹6/q').length).toBe(1);
     } finally {
@@ -806,14 +807,13 @@ describe('Parchi-Pay Component Tests', () => {
     }
   });
 
-  it('shows why automatic Gemini parsing was skipped when voice auto-match is disabled', async () => {
+  it('calls Gemini automatically on final STT when llmConfigured (aiAutoParseOnStt setting removed)', async () => {
     const previousSettings = mockAppState.androidSettings;
     const previousLlm = mockAppState.llmConfigured;
     mockAppState.androidSettings = {
       ...previousSettings,
       offlineMic: false,
       aiAssistEnabled: true,
-      aiAutoParseOnStt: false,
     } as typeof previousSettings;
     mockAppState.llmConfigured = true;
 
@@ -821,7 +821,11 @@ describe('Parchi-Pay Component Tests', () => {
     const permSpy = jest
       .spyOn(ExpoSpeechRecognitionModule, 'getPermissionsAsync')
       .mockResolvedValue({ granted: true, canAskAgain: true } as never);
-    const assistSpy = jest.spyOn(api, 'assistParse');
+    const assistSpy = jest.spyOn(api, 'assistParse').mockResolvedValueOnce({
+      provider: 'gemini',
+      model: 'gemini-3.5-flash-lite',
+      suggestion: { commodity: 'soyabean', quintals: 10, bhavRupees: 4600 },
+    });
     const listeners: Record<string, (ev?: unknown) => void> = {};
     const eventHookMock = useSpeechRecognitionEvent as jest.Mock;
     eventHookMock.mockImplementation((name: string, cb: (ev?: unknown) => void) => {
@@ -829,7 +833,7 @@ describe('Parchi-Pay Component Tests', () => {
     });
 
     try {
-      const { getByTestId, findByText } = await render(<AajScreen />);
+      const { getByTestId } = await render(<AajScreen />);
       const micBtn = getByTestId('mic-hero-btn');
       await act(async () => {
         fireEvent(micBtn, 'pressIn');
@@ -846,10 +850,11 @@ describe('Parchi-Pay Component Tests', () => {
           isFinal: true,
         });
         listeners['end']?.();
+        await new Promise((resolve) => setTimeout(resolve, 40));
       });
 
-      expect(await findByText(getAndroidDict('hi').aiAutoParseOffStatus)).toBeTruthy();
-      expect(assistSpy).not.toHaveBeenCalled();
+      // AI always runs on STT — assistParse should have been called
+      expect(assistSpy).toHaveBeenCalledTimes(1);
     } finally {
       eventHookMock.mockReset();
       availSpy.mockRestore();

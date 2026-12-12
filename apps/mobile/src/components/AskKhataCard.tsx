@@ -1,5 +1,9 @@
-import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ExpoSpeechRecognitionModule,
+  useSpeechRecognitionEvent,
+} from 'expo-speech-recognition';
 import { api, type KhataQaResult } from '../data/api';
 import { colors, gap } from '../theme/tokens';
 import { textStyles } from '../theme/typography';
@@ -7,6 +11,7 @@ import { speakPrompt } from '../voice/readback';
 import { Banner } from './Banner';
 import { Button } from './Button';
 import { Field } from './Field';
+import { MicIcon } from './Icons';
 import { Panel } from './Panel';
 
 const SAMPLE_QUESTIONS = [
@@ -28,7 +33,9 @@ export function AskKhataCard({
   const isHi = uiLang === 'hi';
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
   const [result, setResult] = useState<KhataQaResult | null>(null);
+  const listeningRef = useRef(false);
 
   async function runQuestion(qText: string) {
     const q = qText.trim();
@@ -51,20 +58,76 @@ export function AskKhataCard({
     }
   }
 
+  useSpeechRecognitionEvent('result', (event) => {
+    if (!listeningRef.current) return;
+    const transcript = event.results[0]?.transcript ?? '';
+    if (event.isFinal && transcript.trim()) {
+      listeningRef.current = false;
+      setListening(false);
+      setQuestion(transcript.trim());
+      void runQuestion(transcript.trim());
+    }
+  });
+
+  useSpeechRecognitionEvent('end', () => {
+    if (listeningRef.current) {
+      listeningRef.current = false;
+      setListening(false);
+    }
+  });
+
+  useSpeechRecognitionEvent('error', () => {
+    listeningRef.current = false;
+    setListening(false);
+  });
+
+  async function startVoice() {
+    if (listening) {
+      ExpoSpeechRecognitionModule.stop();
+      listeningRef.current = false;
+      setListening(false);
+      return;
+    }
+    const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+    if (!perm.granted) return;
+    listeningRef.current = true;
+    setListening(true);
+    ExpoSpeechRecognitionModule.start({
+      lang: speechLang,
+      interimResults: false,
+      continuous: false,
+    });
+  }
+
   return (
     <Panel
       titleHi={isHi ? 'खाता पूछें (Ask Your Khata)' : 'Ask Your Khata'}
       titleEn={isHi ? 'AI + डेटाबेस से सटीक जवाब' : 'AI-powered Khata Q&A + voice read-out'}
     >
       <View style={styles.inputRow}>
+        <Pressable
+          onPress={() => void startVoice()}
+          style={[styles.micBtn, listening && styles.micBtnActive]}
+          accessibilityLabel={listening ? 'Stop listening' : 'Ask by voice'}
+        >
+          {listening ? (
+            <Text style={[textStyles.labelEn, styles.micStopText]}>STOP</Text>
+          ) : (
+            <MicIcon size={18} color={colors.ink} />
+          )}
+        </Pressable>
         <Field
           containerStyle={styles.flex}
           value={question}
           onChangeText={setQuestion}
-          placeholder={isHi ? 'उदा. "Aaj kitni parchi bani?" या "Mohan ka kitna baaki hai?"' : 'Ask about slips, pending payouts, or a farmer'}
+          placeholder={
+            listening
+              ? isHi ? 'सुन रहा है...' : 'Listening...'
+              : isHi ? 'उदा. "Aaj kitni parchi bani?" या "Mohan ka kitna baaki hai?"' : 'Ask about slips, pending payouts, or a farmer'
+          }
         />
         <Button
-          title={busy ? '…' : isHi ? 'पूछें' : 'Ask'}
+          title={busy ? '...' : isHi ? 'पूछें' : 'Ask'}
           variant="primary"
           size="sm"
           disabled={busy || !question.trim()}
@@ -79,7 +142,7 @@ export function AskKhataCard({
           </Text>
           {result.source === 'gemini' && (
             <Text style={[textStyles.small, styles.sourceTag]}>
-              {isHi ? '-- AI' : '-- AI'}
+              {'-- AI'}
             </Text>
           )}
         </Banner>
@@ -98,6 +161,12 @@ export function AskKhataCard({
             }}
           />
         ))}
+        <Button
+          title={isHi ? 'खाता अपडेट करें' : 'Refresh Index'}
+          variant="ghost"
+          size="sm"
+          onPress={() => void api.rebuildKhataIndex()}
+        />
       </View>
     </Panel>
   );
@@ -111,6 +180,21 @@ const styles = StyleSheet.create({
   },
   flex: {
     flex: 1,
+  },
+  micBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.warnSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  micBtnActive: {
+    backgroundColor: colors.mark,
+  },
+  micStopText: {
+    color: colors.paper,
+    fontSize: 10,
   },
   chips: {
     flexDirection: 'row',

@@ -24,7 +24,8 @@ import { Field } from '../../components/Field';
 import { KeyboardAwareScrollView } from '../../components/KeyboardAwareScrollView';
 import { Panel } from '../../components/Panel';
 import { RuledHeader, RuledRow } from '../../components/RuledTable';
-import { api, type AuditLogRow, type DayReportPayload } from '../../data/api';
+import { api, type AuditLogRow, type DayReportPayload, type SyncResult } from '../../data/api';
+import { isSupabaseConfigured } from '../../data/sync';
 import {
   resolveGeminiModel,
   type AndroidSettings,
@@ -86,6 +87,8 @@ export function HisaabScreen() {
   const [downloadingIndic, setDownloadingIndic] = useState(false);
   const [downloadProgressPct, setDownloadProgressPct] = useState(0);
   const [logsSectionOpen, setLogsSectionOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncResult, setSyncResult] = useState<SyncResult | null>(null);
 
   useEffect(() => {
     setSettingsDraft(settings);
@@ -236,6 +239,26 @@ export function HisaabScreen() {
     await loadDay(date);
     setBusyMsg(adict.demoLoaded);
     showToast(adict.demoLoaded);
+  }
+
+  async function handleSyncNow() {
+    if (syncing) return;
+    setSyncing(true);
+    setSyncResult(null);
+    try {
+      const result = await api.syncToCloud();
+      setSyncResult(result);
+      const isHi = settings.uiLang === 'hi';
+      if (result.ok) {
+        showToast(isHi ? 'क्लाउड सिंक हो गया' : 'Synced to cloud');
+      } else {
+        showToast(result.errors[0] ?? (isHi ? 'सिंक विफल' : 'Sync failed'));
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Sync failed');
+    } finally {
+      setSyncing(false);
+    }
   }
 
   async function handleResetDemo() {
@@ -754,6 +777,27 @@ export function HisaabScreen() {
           <Text style={textStyles.small}>
             {authAccount.firmNameHi} ({authAccount.mandiName})
           </Text>
+          {isSupabaseConfigured() ? (
+            <View style={[styles.rowGap, styles.mt2]}>
+              <Button
+                title={
+                  syncing
+                    ? (settings.uiLang === 'hi' ? 'सिंक हो रहा है…' : 'Syncing…')
+                    : (settings.uiLang === 'hi' ? 'क्लाउड सिंक करें' : 'Sync to Cloud')
+                }
+                variant="secondary"
+                size="sm"
+                onPress={() => void handleSyncNow()}
+              />
+              {syncResult && (
+                <Text style={[textStyles.labelEn, syncResult.ok ? styles.syncOk : styles.syncErr]}>
+                  {syncResult.ok
+                    ? `OK pushed ${Object.values(syncResult.pushed).reduce((a, b) => a + b, 0)} · pulled ${Object.values(syncResult.pulled).reduce((a, b) => a + b, 0)}`
+                    : `ERR ${syncResult.errors[0]}`}
+                </Text>
+              )}
+            </View>
+          ) : null}
         </Panel>
       ) : null}
 
@@ -925,5 +969,11 @@ const styles = StyleSheet.create({
   },
   uttList: {
     gap: gap.g1,
+  },
+  syncOk: {
+    color: colors.ok,
+  },
+  syncErr: {
+    color: colors.stamp,
   },
 });

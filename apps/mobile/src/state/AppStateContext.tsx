@@ -26,7 +26,7 @@ import {
 } from '../data/config';
 import { setDraftAccountScope } from '../data/draft';
 import { DEFAULT_SETTINGS } from '../data/seed';
-import { isSupabaseConfigured, syncAll } from '../data/sync';
+import { isSupabaseConfigured } from '../data/sync';
 import { runRuntimeGuard, type RuntimeCheckResult } from '../runtimeGuard';
 
 interface AppStateContextValue {

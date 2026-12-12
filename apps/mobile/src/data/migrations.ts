@@ -153,6 +153,19 @@ export async function runMigrations(db: DbAdapter): Promise<void> {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS rag_index (
+      id TEXT PRIMARY KEY,
+      chunk_type TEXT NOT NULL,
+      ref_id TEXT NOT NULL,
+      chunk_text TEXT NOT NULL,
+      embedding TEXT,
+      metadata_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL,
+      embedded_at TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_rag_ref ON rag_index(chunk_type, ref_id);
+    CREATE INDEX IF NOT EXISTS idx_rag_embedded ON rag_index(embedded_at);
     CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at DESC);
     CREATE INDEX IF NOT EXISTS idx_pakki_slip ON pakki_records(slip_no);
     CREATE INDEX IF NOT EXISTS idx_chunk_meta_settlement ON chunk_meta(settlement_id);

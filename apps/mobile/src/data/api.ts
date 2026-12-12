@@ -42,6 +42,7 @@ import {
 import { commitFarmerCsvImport, previewFarmerCsvImport, type CsvImportPreview, type ParsedFarmerCsvRow } from './repo/csvImport';
 import { createFarmer, getAllFarmers, getFarmerLedger, updateFarmer, type FarmerLedgerResponse } from './repo/farmers';
 import { answerKhataQuestion, type KhataQaResult } from './repo/khataQa';
+import { rebuildRagIndex } from './rag';
 import { getPaymentClockSnapshot, type PaymentClockSnapshot } from './repo/paymentClock';
 import { getActiveProfileRateCard, getRateCardVersions, saveRateCard } from './repo/ratecard';
 import { exportLedgerCsv, exportSettlementsCsv, getDayReport, getUtterances, type DayReportPayload } from './repo/reports';
@@ -273,6 +274,14 @@ export const api = {
   askKhata: async (question: string): Promise<KhataQaResult> =>
     answerKhataQuestion(await requireDb(), question),
 
+  rebuildKhataIndex: async (): Promise<void> => {
+    try {
+      await rebuildRagIndex(await requireDb());
+    } catch (err) {
+      console.warn('[RAG] rebuildKhataIndex failed', { err: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
   previewFarmerCsv: async (csvText: string): Promise<CsvImportPreview> =>
     previewFarmerCsvImport(await requireDb(), csvText),
 
@@ -342,7 +351,7 @@ export const api = {
     const session = await getAuthSession(authDb);
     if (!session) throw new ApiError(401, 'not_authenticated', 'Sign in to sync');
     const db = await requireDb(session.id);
-    return syncAll(db, session.id);
+    return syncAll(db, session.id, session);
   },
 
   getBackup: async (): Promise<BackupPayload> => exportBackup(await requireDb()),

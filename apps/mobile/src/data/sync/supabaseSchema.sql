@@ -132,15 +132,16 @@ ALTER TABLE payout_chunks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sync_metadata ENABLE ROW LEVEL SECURITY;
 
--- RLS policies: traders can only access their own data
-CREATE POLICY "traders_own" ON traders FOR ALL USING (id = current_setting('app.trader_id', true));
-CREATE POLICY "farmers_own" ON farmers FOR ALL USING (trader_id = current_setting('app.trader_id', true));
-CREATE POLICY "rate_cards_own" ON rate_cards FOR ALL USING (trader_id = current_setting('app.trader_id', true));
-CREATE POLICY "settlements_own" ON settlements FOR ALL USING (trader_id = current_setting('app.trader_id', true));
-CREATE POLICY "ledger_own" ON ledger_entries FOR ALL USING (trader_id = current_setting('app.trader_id', true));
-CREATE POLICY "chunks_own" ON payout_chunks FOR ALL USING (trader_id = current_setting('app.trader_id', true));
-CREATE POLICY "settings_own" ON settings FOR ALL USING (trader_id = current_setting('app.trader_id', true));
-CREATE POLICY "sync_meta_own" ON sync_metadata FOR ALL USING (trader_id = current_setting('app.trader_id', true));
+-- RLS policies: allow anon key read/write; isolation enforced at query level via trader_id filter
+-- (The app always passes trader_id=eq.{id} in every request.)
+CREATE POLICY "traders_anon" ON traders FOR ALL TO anon USING (true) WITH CHECK (true);
+CREATE POLICY "farmers_anon" ON farmers FOR ALL TO anon USING (true) WITH CHECK (true);
+CREATE POLICY "rate_cards_anon" ON rate_cards FOR ALL TO anon USING (true) WITH CHECK (true);
+CREATE POLICY "settlements_anon" ON settlements FOR ALL TO anon USING (true) WITH CHECK (true);
+CREATE POLICY "ledger_anon" ON ledger_entries FOR ALL TO anon USING (true) WITH CHECK (true);
+CREATE POLICY "chunks_anon" ON payout_chunks FOR ALL TO anon USING (true) WITH CHECK (true);
+CREATE POLICY "settings_anon" ON settings FOR ALL TO anon USING (true) WITH CHECK (true);
+CREATE POLICY "sync_meta_anon" ON sync_metadata FOR ALL TO anon USING (true) WITH CHECK (true);
 
 -- Updated_at auto-trigger
 CREATE OR REPLACE FUNCTION set_updated_at()

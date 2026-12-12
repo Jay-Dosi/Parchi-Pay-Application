@@ -7,7 +7,6 @@ import {
   type KhataQueryIntent,
 } from '@parchi/core';
 import {
-  DEFAULT_GEMINI_MODEL,
   getConfiguredAiBackendUrl,
   getConfiguredGeminiApiKey,
   getIstDate,
@@ -16,6 +15,8 @@ import {
   resolveGeminiModel,
 } from '../config';
 import type { DbAdapter } from '../db';
+import { buildAllChunks } from '../rag/chunker';
+import { indexChunks, retrieveChunks, type RetrievedChunk } from '../rag/retriever';
 import { getAndroidSettings, listFarmers } from '../services/store';
 import { getFarmerLedger } from './farmers';
 
@@ -32,173 +33,63 @@ function addDaysIst(baseDate: string, deltaDays: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-interface LedgerContext {
-  today: string;
-  farmers: Farmer[];
-  todaySlips: { count: number; totalPayable: number };
-  pendingPayments: Array<{ farmerName: string; amount: number }>;
-  todayCash: number;
-  weeklySlips: { count: number; totalPayable: number };
-  topFarmerBalances: Array<{ name: string; village: string; balance: number }>;
-  recentSettlements: Array<{
-    farmerName: string;
-    commodity: string;
-    payable: number;
-    date: string;
-  }>;
-}
-
-async function gatherLedgerContext(db: DbAdapter, today: string): Promise<LedgerContext> {
-  const farmers = await listFarmers(db);
-  const fromDate = addDaysIst(today, -6);
-
-  const [todaySlipsRow, pendingRows, cashRow, weeklyRow, recentRows] = await Promise.all([
-    db.get<{ cnt: number; total_payable: number }>(
-      "SELECT COUNT(*) as cnt, COALESCE(SUM(payable), 0) as total_payable FROM settlements WHERE mandi_date = ? AND status = 'confirmed'",
-      [today],
-    ),
-    db.all<{ farmer_id: string; pending_amt: number }>(
-      `SELECT s.farmer_id, SUM(pc.amount) as pending_amt
-       FROM payout_chunks pc
-       JOIN settlements s ON s.id = pc.settlement_id
-       WHERE s.status = 'confirmed' AND pc.status = 'pending'
-       GROUP BY s.farmer_id
-       ORDER BY pending_amt DESC
-       LIMIT 15`,
-    ),
-    db.get<{ cash_out: number }>(
-      "SELECT COALESCE(SUM(dr), 0) as cash_out FROM ledger_entries WHERE book = 'day' AND account = 'cash' AND mandi_date = ?",
-      [today],
-    ),
-    db.get<{ cnt: number; pay_sum: number }>(
-      "SELECT COUNT(*) as cnt, COALESCE(SUM(payable), 0) as pay_sum FROM settlements WHERE mandi_date >= ? AND mandi_date <= ? AND status = 'confirmed'",
-      [fromDate, today],
-    ),
-    db.all<{ farmer_id: string; commodity: string; payable: number; mandi_date: string }>(
-      "SELECT farmer_id, commodity, payable, mandi_date FROM settlements WHERE status = 'confirmed' ORDER BY created_at DESC LIMIT 20",
-    ),
-  ]);
-
-  const fMap = new Map(farmers.map((f) => [f.id, f]));
-
-  const topBalances: LedgerContext['topFarmerBalances'] = [];
-  for (const f of farmers.slice(0, 20)) {
-    try {
-      const ledger = await getFarmerLedger(db, f.id);
-      if (ledger.balancePaise !== 0) {
-        topBalances.push({
-          name: f.nameEn || f.nameHi,
-          village: f.village,
-          balance: ledger.balancePaise,
-        });
-      }
-    } catch {
-      // skip
-    }
-  }
-  topBalances.sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance));
-
-  return {
-    today,
-    farmers,
-    todaySlips: {
-      count: todaySlipsRow?.cnt ?? 0,
-      totalPayable: todaySlipsRow?.total_payable ?? 0,
-    },
-    pendingPayments: pendingRows.map((r) => ({
-      farmerName: fMap.get(r.farmer_id)?.nameEn ?? r.farmer_id,
-      amount: r.pending_amt,
-    })),
-    todayCash: cashRow?.cash_out ?? 0,
-    weeklySlips: {
-      count: weeklyRow?.cnt ?? 0,
-      totalPayable: weeklyRow?.pay_sum ?? 0,
-    },
-    topFarmerBalances: topBalances.slice(0, 10),
-    recentSettlements: recentRows.map((r) => ({
-      farmerName: fMap.get(r.farmer_id)?.nameEn ?? r.farmer_id,
-      commodity: r.commodity,
-      payable: r.payable,
-      date: r.mandi_date,
-    })),
-  };
-}
-
-function buildKhataRagPrompt(context: LedgerContext): string {
-  const lines: string[] = [
-    'You are a mandi (agricultural market) khata (ledger) assistant for an Indian trader.',
-    'Answer the user\'s question based ONLY on the data below. Never invent numbers.',
-    'Respond in this exact JSON format: {"answerHi": "...", "answerEn": "..."}',
-    'answerHi should be in Hindi, answerEn in English. Keep answers concise (1-3 sentences).',
-    `All amounts are in paise (100 paise = ₹1). Use ₹ symbol with rupees in answers.`,
+function buildFocusedPrompt(chunks: RetrievedChunk[]): string {
+  const lines = [
+    'You are a mandi khata (ledger) assistant. Answer from the data chunks below only.',
+    'Never invent numbers. If the data is insufficient, say so clearly.',
+    'Return JSON: {"answerHi": "...", "answerEn": "..."}. answerHi in Hindi, answerEn in English. 1-3 sentences.',
     '',
-    `Today: ${context.today}`,
-    '',
-    `Today's slips: ${context.todaySlips.count} confirmed, total payable: ${context.todaySlips.totalPayable} paise`,
-    `Today's cash disbursed: ${context.todayCash} paise`,
-    `This week (7 days): ${context.weeklySlips.count} slips, total payable: ${context.weeklySlips.totalPayable} paise`,
-    '',
+    '--- RELEVANT DATA (ranked by relevance) ---',
   ];
-
-  if (context.pendingPayments.length > 0) {
-    lines.push('Pending payments:');
-    for (const p of context.pendingPayments) {
-      lines.push(`  ${p.farmerName}: ${p.amount} paise`);
-    }
-    lines.push('');
-  } else {
-    lines.push('No pending payments.');
-    lines.push('');
-  }
-
-  if (context.topFarmerBalances.length > 0) {
-    lines.push('Farmer balances (positive = trader owes farmer, negative = farmer advance):');
-    for (const f of context.topFarmerBalances) {
-      lines.push(`  ${f.name} (${f.village}): ${f.balance} paise`);
-    }
-    lines.push('');
-  }
-
-  if (context.recentSettlements.length > 0) {
-    lines.push('Recent settlements:');
-    for (const s of context.recentSettlements) {
-      lines.push(`  ${s.date} | ${s.farmerName} | ${s.commodity} | payable: ${s.payable} paise`);
-    }
-    lines.push('');
-  }
-
-  lines.push(`Registered farmers (${context.farmers.length} total):`);
-  for (const f of context.farmers.slice(0, 30)) {
-    lines.push(`  ${f.nameEn} / ${f.nameHi} — ${f.village}`);
-  }
-
+  chunks.forEach((r, i) => {
+    lines.push(`[${i + 1}] ${r.chunk.text}`);
+  });
+  lines.push('--- END ---');
   return lines.join('\n');
+}
+
+async function ensureRagIndex(db: DbAdapter, today: string): Promise<void> {
+  try {
+    const count = await db.get<{ n: number }>('SELECT COUNT(*) as n FROM rag_index');
+    if (!count || count.n === 0) {
+      console.info('[KhataRAG] Index empty — building on demand');
+      const chunks = await buildAllChunks(db, today);
+      await indexChunks(db, chunks);
+    }
+  } catch (err) {
+    console.warn('[KhataRAG] ensureRagIndex failed', { err: err instanceof Error ? err.message : String(err) });
+  }
 }
 
 async function askGeminiKhata(
   db: DbAdapter,
   question: string,
-  context: LedgerContext,
+  today: string,
 ): Promise<KhataQaResult | null> {
   const androidSettings = await getAndroidSettings(db);
   const backendUrl = getConfiguredAiBackendUrl();
   const rawApiKey = getConfiguredGeminiApiKey();
 
-  if (!isLlmConfigured({ apiKey: rawApiKey, backendUrl })) {
+  if (!isLlmConfigured({ apiKey: rawApiKey, backendUrl })) return null;
+
+  await ensureRagIndex(db, today);
+
+  const retrieved = await retrieveChunks(db, question, today, 6);
+  if (retrieved.length === 0) {
+    console.warn('[KhataRAG] No relevant chunks found — falling back to deterministic');
     return null;
   }
 
   const model = resolveGeminiModel(androidSettings.aiModel);
-  const systemPrompt = buildKhataRagPrompt(context);
-
+  const systemPrompt = buildFocusedPrompt(retrieved);
   const apiKey = rawApiKey && !PLACEHOLDER_CONFIG_RE.test(rawApiKey) ? rawApiKey : '';
   const cleanBackendUrl = backendUrl && !PLACEHOLDER_CONFIG_RE.test(backendUrl) ? backendUrl : '';
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6000);
+  const timer = setTimeout(() => controller.abort(), 8000);
 
   try {
-    let rawText: string | undefined;
+    let parsed: { answerHi?: string; answerEn?: string } | null = null;
 
     if (cleanBackendUrl) {
       const resp = await fetch(`${cleanBackendUrl}/api/khata-ask`, {
@@ -208,61 +99,37 @@ async function askGeminiKhata(
         signal: controller.signal,
       });
       if (!resp.ok) return null;
-      const body = (await resp.json()) as { answerHi?: string; answerEn?: string };
-      if (body.answerHi && body.answerEn) {
-        return {
-          intent: 'RAG',
-          answerHi: body.answerHi,
-          answerEn: body.answerEn,
-          needsClarification: false,
-          source: 'gemini',
-        };
+      parsed = (await resp.json()) as { answerHi?: string; answerEn?: string };
+    } else {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: 'user', parts: [{ text: question }] }],
+          generationConfig: { temperature: 0, maxOutputTokens: 400, responseMimeType: 'application/json' },
+        }),
+        signal: controller.signal,
+      });
+      if (!resp.ok) {
+        console.warn('[KhataRAG] Gemini API error', { status: resp.status });
+        return null;
       }
-      return null;
+      const body = (await resp.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const rawText = body.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim();
+      if (!rawText) return null;
+      console.info('[KhataRAG] Gemini response', {
+        rawText: rawText.slice(0, 200),
+        topChunkScore: retrieved[0]?.score.toFixed(3),
+        chunksUsed: retrieved.length,
+      });
+      parsed = JSON.parse(rawText) as { answerHi?: string; answerEn?: string };
     }
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-    const resp = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-goog-api-key': apiKey,
-      },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents: [
-          { role: 'user', parts: [{ text: `Question: ${question}` }] },
-        ],
-        generationConfig: {
-          temperature: 0,
-          maxOutputTokens: 400,
-          responseMimeType: 'application/json',
-        },
-      }),
-      signal: controller.signal,
-    });
-
-    if (!resp.ok) {
-      console.warn('[KhataRAG] Gemini API error', { status: resp.status });
-      return null;
-    }
-
-    const body = (await resp.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-    rawText = body.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text ?? '')
-      .join('')
-      .trim();
-
-    if (!rawText) return null;
-
-    console.info('[KhataRAG] Gemini response', { rawText: rawText.slice(0, 300) });
-
-    const parsed = JSON.parse(rawText) as { answerHi?: string; answerEn?: string };
-    if (parsed.answerHi && parsed.answerEn) {
+    if (parsed?.answerHi && parsed?.answerEn) {
       return {
         intent: 'RAG',
         answerHi: parsed.answerHi,
@@ -428,17 +295,11 @@ export async function answerKhataQuestion(
   const today = todayOverride ?? getIstDate();
   const farmers = await listFarmers(db);
 
-  const context = await gatherLedgerContext(db, today);
+  console.info('[KhataRAG] Question received', { question: rawQuestion.slice(0, 100) });
 
-  console.info('[KhataRAG] Question received', {
-    question: rawQuestion.slice(0, 100),
-    farmerCount: farmers.length,
-    todaySlips: context.todaySlips.count,
-  });
-
-  const geminiResult = await askGeminiKhata(db, rawQuestion, context);
+  const geminiResult = await askGeminiKhata(db, rawQuestion, today);
   if (geminiResult) {
-    console.info('[KhataRAG] Gemini answered', { intent: geminiResult.intent });
+    console.info('[KhataRAG] RAG answered', { chunksUsed: 'see above' });
     return geminiResult;
   }
 
