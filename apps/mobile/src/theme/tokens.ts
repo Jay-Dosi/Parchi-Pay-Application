@@ -1,33 +1,35 @@
 export const colors = {
-  paper: '#F2EDE3',
-  sheet: '#FFFCF6',
+  paper: '#F2F1EE',
+  sheet: '#FAFAF8',
   ink: '#24231F',
   ink2: '#4D493F',
   ink3: '#6C6558',
-  rule: '#D8CEBC',
-  ruleStrong: '#786F61',
+  rule: '#D4C8B0',
+  ruleStrong: '#7A7163',
 
-  stamp: '#A62B1F',
+  stamp: '#A82D21',
   stampHover: '#8E231A',
   stampSoft: '#F6EAE6',
   stampRule: '#D9B3AB',
 
-  ok: '#2F6B3A',
+  ok: '#2D6638',
+  okSoft: '#E8F3EA',
+  okRule: '#9FC9A4',
   warn: '#8A5A00',
-  warnSoft: '#F4EFDF',
+  warnSoft: '#F5F0E0',
   warnRule: '#D9C89B',
-  mark: '#EFE0B6',
-  focus: '#A62B1F',
+  mark: '#E8E5DC',
+  focus: '#A82D21',
 
   printBg: '#FFFFFF',
   printInk: '#000000',
-  backdrop: 'rgba(36, 35, 31, 0.45)',
+  backdrop: 'rgba(36, 35, 31, 0.5)',
 } as const;
 
 export const radius = {
-  base: 4,
-  input: 6,
-  panel: 12,
+  base: 6,
+  input: 8,
+  panel: 14,
 } as const;
 
 export const gap = {

@@ -1,7 +1,7 @@
-import { getConfiguredGeminiApiKey } from '../config';
+import { getConfiguredRagApiKey } from '../config';
 import type { DbAdapter } from '../db';
 import { type RagChunk } from './chunker';
-import { cosineSimilarity, embedText, keywordScore, recencyWeight } from './embeddings';
+import { cosineSimilarity, embedText, keywordScore, PREFERRED_EMBEDDING_DIM, recencyWeight } from './embeddings';
 
 export interface RetrievedChunk {
   chunk: RagChunk;
@@ -18,15 +18,16 @@ interface StoredRow {
   embedding: string | null;
   metadata_json: string;
   embedded_at: string | null;
+  embedding_dim: number | null;
 }
 
 /** Upsert chunks into rag_index, embedding new/changed ones via Gemini API */
 export async function indexChunks(db: DbAdapter, chunks: RagChunk[]): Promise<void> {
-  const apiKey = getConfiguredGeminiApiKey() ?? '';
+  const apiKey = getConfiguredRagApiKey();
   const now = new Date().toISOString();
 
-  const existing = await db.all<{ id: string; chunk_text: string; embedded_at: string | null }>(
-    'SELECT id, chunk_text, embedded_at FROM rag_index',
+  const existing = await db.all<{ id: string; chunk_text: string; embedded_at: string | null; embedding_dim: number | null }>(
+    'SELECT id, chunk_text, embedded_at, embedding_dim FROM rag_index',
   );
   const existingMap = new Map(existing.map((r) => [r.id, r]));
 
@@ -35,16 +36,20 @@ export async function indexChunks(db: DbAdapter, chunks: RagChunk[]): Promise<vo
   for (const chunk of chunks) {
     const prev = existingMap.get(chunk.id);
     const textChanged = !prev || prev.chunk_text !== chunk.text;
-    const needsEmbed = !embedFailed && (textChanged || !prev?.embedded_at);
+    // Re-embed if text changed, never embedded, or stored with a different (stale) dimension
+    const dimMismatch = prev?.embedding_dim != null && prev.embedding_dim !== PREFERRED_EMBEDDING_DIM;
+    const needsEmbed = !embedFailed && (textChanged || !prev?.embedded_at || dimMismatch);
 
     let embeddingJson: string | null = null;
     let embeddedAt: string | null = prev?.embedded_at ?? null;
+    let embeddingDim: number | null = prev?.embedding_dim ?? null;
 
     if (needsEmbed) {
       const vec = await embedText(chunk.text, apiKey, 'RETRIEVAL_DOCUMENT');
       if (vec) {
         embeddingJson = JSON.stringify(vec);
         embeddedAt = now;
+        embeddingDim = vec.length;
         embeddedCount++;
       } else {
         embedFailed = true;
@@ -57,20 +62,21 @@ export async function indexChunks(db: DbAdapter, chunks: RagChunk[]): Promise<vo
         `UPDATE rag_index SET
            chunk_text = ?,
            embedding = COALESCE(?, embedding),
+           embedding_dim = COALESCE(?, embedding_dim),
            metadata_json = ?,
            embedded_at = COALESCE(?, embedded_at)
          WHERE id = ?`,
-        [chunk.text, embeddingJson, metaJson, embeddedAt, chunk.id],
+        [chunk.text, embeddingJson, embeddingDim, metaJson, embeddedAt, chunk.id],
       );
     } else {
       await db.run(
-        'INSERT INTO rag_index (id, chunk_type, ref_id, chunk_text, embedding, metadata_json, created_at, embedded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [chunk.id, chunk.chunkType, chunk.refId, chunk.text, embeddingJson, metaJson, now, embeddedAt],
+        'INSERT INTO rag_index (id, chunk_type, ref_id, chunk_text, embedding, embedding_dim, metadata_json, created_at, embedded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [chunk.id, chunk.chunkType, chunk.refId, chunk.text, embeddingJson, embeddingDim, metaJson, now, embeddedAt],
       );
     }
   }
 
-  console.info('[RAG] Index updated', { total: chunks.length, newlyEmbedded: embeddedCount });
+  console.info('[RAG] Index updated', { total: chunks.length, newlyEmbedded: embeddedCount, preferredDim: PREFERRED_EMBEDDING_DIM });
 }
 
 /** Retrieve top-K chunks most relevant to the question */
@@ -81,10 +87,10 @@ export async function retrieveChunks(
   topK = 5,
 ): Promise<RetrievedChunk[]> {
   try {
-    const apiKey = getConfiguredGeminiApiKey() ?? '';
+    const apiKey = getConfiguredRagApiKey();
 
     const rows = await db.all<StoredRow>(
-      'SELECT id, chunk_type, ref_id, chunk_text, embedding, metadata_json, embedded_at FROM rag_index ORDER BY created_at DESC LIMIT 300',
+      'SELECT id, chunk_type, ref_id, chunk_text, embedding, embedding_dim, metadata_json, embedded_at FROM rag_index ORDER BY created_at DESC LIMIT 300',
     );
     if (rows.length === 0) return [];
 
@@ -103,11 +109,15 @@ export async function retrieveChunks(
 
       let semScore = 0;
       if (queryEmbedding && row.embedding) {
-        try {
-          const docEmb = JSON.parse(row.embedding) as number[];
-          semScore = cosineSimilarity(queryEmbedding, docEmb);
-        } catch {
-          semScore = 0;
+        // Skip cosine if the stored embedding was created with a different model dimension
+        const dimMatch = !row.embedding_dim || row.embedding_dim === queryEmbedding.length;
+        if (dimMatch) {
+          try {
+            const docEmb = JSON.parse(row.embedding) as number[];
+            semScore = cosineSimilarity(queryEmbedding, docEmb);
+          } catch {
+            semScore = 0;
+          }
         }
       }
 

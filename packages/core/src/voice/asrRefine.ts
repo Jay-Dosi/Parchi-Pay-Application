@@ -61,6 +61,22 @@ const CONTEXTUAL_HEAD_CORRECTIONS: Array<[RegExp, string]> = [
 export function refineMandiTranscript(raw: string): string {
   let out = raw.normalize('NFC').replace(/\s+/g, ' ').trim();
   if (!out) return '';
+  const _rawForLog = out;
+
+  // ASR frequently outputs Hindi fraction words as clock notation.
+  // "साढ़े 4 क्विंटल" → "4:30 क्विंटल", "सवा 4" → "4:15", "पौने 5" → "4:45"
+  // Also handles spaced colons ("4 : 15") and full-width/ratio colons (U+FF1A, U+2236).
+  // Normalise all colon-like characters to ASCII colon first.
+  out = out.replace(/[：∶﹕︓]/g, ':');
+  // Collapse spaced clock notation: "4 : 15" → "4:15"
+  out = out.replace(/\b(\d+)\s+:\s+(15|30|45)\b/g, '$1:$2');
+  // Fix special standalone cases first (1:30=डेढ़, 2:30=ढाई), then general patterns.
+  out = out.replace(/\b1:30\b/g, 'डेढ़');
+  out = out.replace(/\b2:30\b/g, 'ढाई');
+  out = out.replace(/\b(\d+):30\b/g, 'साढ़े $1');
+  out = out.replace(/\b(\d+):15\b/g, 'सवा $1');
+  // 4:45 → पौने 5  (45 minutes before the next whole hour)
+  out = out.replace(/\b(\d+):45\b/g, (_, n) => `पौने ${parseInt(n, 10) + 1}`);
 
   for (const [pattern, replacement] of UNIT_CORRECTIONS) {
     out = out.replace(pattern, replacement);
@@ -69,7 +85,11 @@ export function refineMandiTranscript(raw: string): string {
     out = out.replace(pattern, replacement);
   }
 
-  return out.replace(/\s+/g, ' ').trim();
+  out = out.replace(/\s+/g, ' ').trim();
+  if (out !== _rawForLog) {
+    console.debug('[ASR] refined', { raw: _rawForLog, out });
+  }
+  return out;
 }
 
 export function scoreMandiTranscript(transcript: string, ctx: ParseContext): number {
@@ -160,6 +180,11 @@ export function buildWhisperPrompt(
     'पचास',
     'सौ',
     'हजार',
+    'साढ़े',
+    'पौने',
+    'सवा',
+    'डेढ़',
+    'ढाई',
     'सोयाबीन',
     'गेहूं',
     'चना',

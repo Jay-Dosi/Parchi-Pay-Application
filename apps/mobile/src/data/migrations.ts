@@ -171,9 +171,15 @@ export async function runMigrations(db: DbAdapter): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_chunk_meta_settlement ON chunk_meta(settlement_id);
   `);
 
-  // Backward-compatible column migration for existing on-device databases
+  // Backward-compatible column migrations for existing on-device databases
   const acctCols = await db.all<{ name: string }>('PRAGMA table_info(trader_accounts)');
   if (!acctCols.some((c) => c.name === 'workspace_db')) {
     await db.exec('ALTER TABLE trader_accounts ADD COLUMN workspace_db TEXT;');
+  }
+
+  // Add embedding_dim to rag_index so stale embeddings (wrong dimension) can be detected and re-embedded
+  const ragCols = await db.all<{ name: string }>('PRAGMA table_info(rag_index)');
+  if (!ragCols.some((c) => c.name === 'embedding_dim')) {
+    await db.exec('ALTER TABLE rag_index ADD COLUMN embedding_dim INTEGER;');
   }
 }

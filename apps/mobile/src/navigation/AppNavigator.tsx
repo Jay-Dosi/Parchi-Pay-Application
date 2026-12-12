@@ -12,10 +12,11 @@ import {
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LedgerIcon, MicIcon, ReportIcon, TrendIcon } from '../components/Icons';
+import { LedgerIcon, MicIcon, QrScanIcon, ReportIcon, TrendIcon } from '../components/Icons';
 import { TabBarItem } from '../components/TabBarItem';
 import { TopBar } from '../components/TopBar';
 import { loadLastRoute, saveLastRoute } from '../data/draft';
+import { isDemoAccount } from '../data/repo/auth';
 import { getDict } from '../i18n';
 import { AajScreen } from '../screens/aaj/AajScreen';
 import { DarScreen } from '../screens/dar/DarScreen';
@@ -26,11 +27,12 @@ import { SlipScreen } from '../screens/slip/SlipScreen';
 import { VerifyScreen } from '../screens/verify/VerifyScreen';
 import { useAppState } from '../state/AppStateContext';
 import { colors, gap } from '../theme/tokens';
-import type { AajStackParamList, HisaabStackParamList, RootTabParamList } from './types';
+import type { AajStackParamList, HisaabStackParamList, RootTabParamList, VerifyStackParamList } from './types';
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
 const AajStackNav = createNativeStackNavigator<AajStackParamList>();
 const HisaabStackNav = createNativeStackNavigator<HisaabStackParamList>();
+const VerifyStackNav = createNativeStackNavigator<VerifyStackParamList>();
 
 const ParchiTheme = {
   ...DefaultTheme,
@@ -49,9 +51,9 @@ const linking: LinkingOptions<RootTabParamList> = {
   prefixes: ['parchipay://'],
   config: {
     screens: {
-      HisaabTab: {
+      VerifyTab: {
         screens: {
-          Verify: 'verify',
+          VerifyMain: 'verify',
         },
       },
     },
@@ -71,9 +73,16 @@ function HisaabStack() {
   return (
     <HisaabStackNav.Navigator screenOptions={{ headerShown: false, animation: 'none' }}>
       <HisaabStackNav.Screen name="HisaabMain" component={HisaabScreen} />
-      <HisaabStackNav.Screen name="Verify" component={VerifyScreen} />
       <HisaabStackNav.Screen name="SelfTest" component={SelfTestScreen} />
     </HisaabStackNav.Navigator>
+  );
+}
+
+function VerifyStack() {
+  return (
+    <VerifyStackNav.Navigator screenOptions={{ headerShown: false, animation: 'none' }}>
+      <VerifyStackNav.Screen name="VerifyMain" component={VerifyScreen} />
+    </VerifyStackNav.Navigator>
   );
 }
 
@@ -91,6 +100,7 @@ function CustomTabBar({
     KhataTab: dict.nav.khata,
     DarTab: dict.nav.dar,
     HisaabTab: dict.nav.hisaab,
+    VerifyTab: dict.nav.verify,
   };
 
   return (
@@ -114,6 +124,8 @@ function CustomTabBar({
             <LedgerIcon size={20} color={iconColor} />
           ) : routeName === 'DarTab' ? (
             <TrendIcon size={20} color={iconColor} />
+          ) : routeName === 'VerifyTab' ? (
+            <QrScanIcon size={20} color={iconColor} />
           ) : (
             <ReportIcon size={20} color={iconColor} />
           );
@@ -146,7 +158,7 @@ function CustomTabBar({
 export function AppNavigator() {
   const { width } = useWindowDimensions();
   const isTablet = width >= 840;
-  const { boot, patchSettings } = useAppState();
+  const { boot, authAccount, patchSettings } = useAppState();
 
   const initialState = useMemo<InitialState | undefined>(() => {
     try {
@@ -164,6 +176,7 @@ export function AppNavigator() {
         settings={boot.settings}
         todayDate={boot.today}
         todayCount={boot.todaySettlements.length}
+        isDemo={isDemoAccount(authAccount?.id)}
         onToggleLang={(uiLang) =>
           void patchSettings({
             uiLang,
@@ -198,10 +211,11 @@ export function AppNavigator() {
               />
             )}
           >
-            <Tab.Screen name="AajTab" component={AajStack} />
             <Tab.Screen name="KhataTab" component={KhataScreen} />
             <Tab.Screen name="DarTab" component={DarScreen} />
+            <Tab.Screen name="AajTab" component={AajStack} />
             <Tab.Screen name="HisaabTab" component={HisaabStack} />
+            <Tab.Screen name="VerifyTab" component={VerifyStack} />
           </Tab.Navigator>
         </NavigationContainer>
       </View>

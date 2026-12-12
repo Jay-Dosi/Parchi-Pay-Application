@@ -4,7 +4,6 @@ import {
   Animated,
   BackHandler,
   Easing,
-  FlatList,
   Pressable,
   StyleSheet,
   Text,
@@ -31,7 +30,6 @@ import {
   type PayoutRecipientInput,
   type ValueSource,
 } from '@parchi/core';
-import { AskKhataCard } from '../../components/AskKhataCard';
 import { Banner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { CheckStrip } from '../../components/CheckStrip';
@@ -39,16 +37,12 @@ import { ConfirmSheet } from '../../components/ConfirmSheet';
 import { Field } from '../../components/Field';
 import { MicIcon, SpeakerIcon } from '../../components/Icons';
 import { KeyboardAwareScrollView } from '../../components/KeyboardAwareScrollView';
-import { ListeningWave } from '../../components/ListeningWave';
 import { Panel } from '../../components/Panel';
-import { PaymentClockCard } from '../../components/PaymentClockCard';
-import { RuledRow } from '../../components/RuledTable';
-import { api, ApiError, type PaymentClockSnapshot, type TodaySettlementSummary } from '../../data/api';
+import { api, ApiError } from '../../data/api';
 import type { AssistSuggestion } from '../../data/assist';
 import {
   computeSanityWarnings,
   loadDraftState,
-  SAMPLE_BOLIS,
   saveDraftState,
 } from '../../data/draft';
 import { getAndroidDict, getDict } from '../../i18n';
@@ -100,48 +94,6 @@ function parseRecipientAmount(value: string): number | null {
   return Number.isFinite(amount) && amount >= 0 ? Math.round(amount * 100) : null;
 }
 
-const TodaySlipRow = React.memo(function TodaySlipRow({
-  item,
-  farmerName,
-  dict,
-  onPress,
-}: {
-  item: TodaySettlementSummary;
-  farmerName: string;
-  dict: ReturnType<typeof getDict>;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button">
-      <RuledRow>
-        <View style={styles.dayColSlip}>
-          <Text style={[textStyles.monoBold, styles.stampColor]}>{item.slipNo}</Text>
-        </View>
-        <View style={styles.dayColFarmer}>
-          <Text style={textStyles.body} numberOfLines={1}>
-            {farmerName}
-          </Text>
-        </View>
-        <View style={styles.dayColPayable}>
-          <Text style={textStyles.numBold}>
-            {formatINR(item.payable, { showDecimals: false })}
-          </Text>
-        </View>
-        <View style={styles.dayColStatus}>
-          {item.status === 'void' ? (
-            <Text style={[textStyles.stampText, styles.statusRight]}>{dict.aaj.voidTag}</Text>
-          ) : item.pendingChunks > 0 ? (
-            <Text style={[textStyles.warnText, styles.statusRight]}>
-              UPI {item.pendingChunks} {dict.aaj.upiPendingTag}
-            </Text>
-          ) : (
-            <Text style={[textStyles.okText, styles.statusRight]}>{dict.aaj.paidTag}</Text>
-          )}
-        </View>
-      </RuledRow>
-    </Pressable>
-  );
-});
 
 export function AajScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<AajStackParamList, 'AajMain'>>();
@@ -247,12 +199,7 @@ export function AajScreen() {
   const [readBackVersion, setReadBackVersion] = useState<number | null>(null);
   const [readBackPlaying, setReadBackPlaying] = useState(false);
   const [turnInput, setTurnInput] = useState('');
-  const [paymentClock, setPaymentClock] = useState<PaymentClockSnapshot | null>(null);
-  const [samplesOpen, setSamplesOpen] = useState(false);
   const [payoutSplitOpen, setPayoutSplitOpen] = useState(false);
-  const [slipsOpen, setSlipsOpen] = useState(false);
-  const [clockOpen, setClockOpen] = useState(false);
-  const [khataOpen, setKhataOpen] = useState(false);
   const [addFarmerOpen, setAddFarmerOpen] = useState(false);
   const [newFarmerHi, setNewFarmerHi] = useState('');
   const [newFarmerEn, setNewFarmerEn] = useState('');
@@ -345,15 +292,6 @@ export function AajScreen() {
     };
   }, [listening, micPulseAnim, reduceMotion]);
 
-  useEffect(() => {
-    if (typeof api.getPaymentClock !== 'function') return;
-    api
-      .getPaymentClock()
-      .then(setPaymentClock)
-      .catch(() => {
-        // Fallback silently in mocked Jest component tests
-      });
-  }, [todaySettlements]);
 
   // Cancel any outdated spoken read-back and invalidate prior approval whenever draft mutates
   const prevSnapshotRef = useRef('');
@@ -1887,8 +1825,8 @@ export function AajScreen() {
           ? 'छोड़ते ही रुक जाएगा…'
           : 'Release to finish…'
         : settings.uiLang === 'hi'
-          ? 'सुन रहा हूँ · टैप करें (8s ऑटो-स्टॉप)'
-          : 'Listening · Tap to stop (8s silence)'
+          ? 'सुन रहा हूँ · टैप करें (5s ऑटो-स्टॉप)'
+          : 'Listening · Tap to stop (5s silence)'
       : settings.uiLang === 'hi'
         ? 'बोलें · होल्ड / टैप'
         : 'Hold or Tap to Speak';
@@ -1933,9 +1871,10 @@ export function AajScreen() {
         ) : undefined
       }
     >
-      {/* Dedicated Voice-First Hero Mic Stage (merged with listening wave) */}
+      {/* Voice-First Hero Mic */}
       {speechCap.available || indicReady ? (
         <View style={[styles.voiceHeroStage, listening && styles.voiceHeroStageActive]}>
+          <Animated.View style={[styles.micRipple, listening && styles.micRippleActive, { transform: [{ scale: micPulseAnim }] }]} />
           <Animated.View style={{ transform: [{ scale: micPulseAnim }] }}>
             <Pressable
               testID="mic-hero-btn"
@@ -1963,36 +1902,6 @@ export function AajScreen() {
               </View>
             </Pressable>
           </Animated.View>
-          {listening ? (
-            <View style={styles.micCopyCol} accessibilityLiveRegion="polite">
-              <View style={styles.listeningWaveRow}>
-                <ListeningWave level={micLevel} active={listening} />
-              </View>
-              <Text style={[textStyles.okText, styles.listeningInlineLabel]}>
-                {dict.aaj.listening}{' '}
-                <Text style={styles.micHintText}>
-                  {micHeld
-                    ? settings.uiLang === 'hi'
-                      ? '· छोड़ते ही रुक जाएगा'
-                      : '· Release to stop'
-                    : settings.uiLang === 'hi'
-                      ? '· टैप कर रोकें (8s)'
-                      : '· Tap to stop (8s)'}
-                </Text>
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.micCopyCol}>
-              <Text style={[textStyles.bodyBold, styles.micHeroTextIdle]}>
-                {micButtonTitle}
-              </Text>
-              <Text style={styles.micHintText}>
-                {settings.uiLang === 'hi'
-                  ? 'टैप करें या बोलते समय दबाए रखें'
-                  : 'Tap to start · Hold for push-to-talk'}
-              </Text>
-            </View>
-          )}
         </View>
       ) : null}
 
@@ -2067,47 +1976,7 @@ export function AajScreen() {
             />
           }
         />
-        <Button
-          title={`${dict.aaj.sampleBolis} ${samplesOpen ? '▾' : '▸'}`}
-          variant="secondary"
-          size="sm"
-          onPress={() => setSamplesOpen((o) => !o)}
-          style={styles.voiceActionBtn}
-        />
       </View>
-
-      {samplesOpen && (
-        <View style={styles.sampleList}>
-          {SAMPLE_BOLIS.map((sb, idx) => (
-            <Pressable
-              key={idx}
-              accessibilityRole="button"
-              onPress={() => {
-                setAdditionalRecipients([]);
-                setDefaultRecipientChannel('upi');
-                setDefaultRecipientDestination(undefined);
-                setManualFarmerId(undefined);
-                setManualCommodity(undefined);
-                setManualGrams(undefined);
-                setManualBhavPaise(undefined);
-                setManualBags(undefined);
-                setManualCashPaise(undefined);
-                setManualDeductions({});
-                setSources({});
-                setFromMic(false);
-                setRawText(sb.text);
-                setDebouncedText(sb.text);
-              }}
-              style={styles.sampleBtn}
-            >
-              <Text style={textStyles.bodyBold}>
-                {settings.uiLang === 'hi' ? sb.labelHi : sb.labelEn}
-              </Text>
-              <Text style={textStyles.labelEn}>{sb.text}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
     </Panel>
   );
 
@@ -2129,15 +1998,7 @@ export function AajScreen() {
       <View style={styles.transcriptStack}>
         {rawText.trim() ? (
           <TranscriptMirror rawText={rawText} parsed={parsed} dict={dict} />
-        ) : (
-          <View style={styles.transcriptEmptyBox}>
-            <Text style={[textStyles.small, styles.muted]}>
-              {settings.uiLang === 'hi'
-                ? 'बोलें या नीचे लिखें — पहचाने गए शब्द यहाँ लाइव दिखेंगे।'
-                : 'Speak or type below — recognized words appear live here.'}
-            </Text>
-          </View>
-        )}
+        ) : null}
 
         <Field
           multiline
@@ -2743,105 +2604,13 @@ export function AajScreen() {
           </View>
         )}
 
-        {/* Secondary widgets cleanly collapsed under concise toggles */}
-        <View style={styles.secondaryStack}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setSlipsOpen((o) => !o)}
-            style={styles.sectionToggleBar}
-          >
-            <Text style={textStyles.bodyBold}>
-              {dict.aaj.todaySlips} ({todaySettlements.length})
-            </Text>
-            <Text style={textStyles.monoBold}>{slipsOpen ? '▾' : '▸'}</Text>
-          </Pressable>
-          {slipsOpen && (
-            <Panel titleHi={dict.aaj.todaySlips} style={styles.dayStrip}>
-              {todaySettlements.length === 0 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setRawText(SAMPLE_BOLIS[0]!.text);
-                    setDebouncedText(SAMPLE_BOLIS[0]!.text);
-                  }}
-                  style={styles.emptyTap}
-                >
-                  <Text style={[textStyles.small, styles.muted]}>{dict.aaj.emptyDay}</Text>
-                </Pressable>
-              ) : (
-                <FlatList
-                  data={todaySettlements}
-                  keyExtractor={(item) => item.id}
-                  scrollEnabled={false}
-                  initialNumToRender={50}
-                  maxToRenderPerBatch={20}
-                  renderItem={({ item }) => {
-                    const f = farmers.find((x) => x.id === item.farmerId);
-                    const fName =
-                      (settings.uiLang === 'hi' ? f?.nameHi || f?.nameEn : f?.nameEn || f?.nameHi) ||
-                      item.farmerId;
-                    return (
-                      <TodaySlipRow
-                        item={item}
-                        farmerName={fName}
-                        dict={dict}
-                        onPress={() => navigation.navigate('Slip', { settlementId: item.id })}
-                      />
-                    );
-                  }}
-                />
-              )}
-            </Panel>
-          )}
-
-          {paymentClock && (
-            <>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setClockOpen((o) => !o)}
-                style={styles.sectionToggleBar}
-              >
-                <Text style={textStyles.bodyBold}>
-                  {settings.uiLang === 'hi'
-                    ? `भुगतान घड़ी (${paymentClock.totalPendingSettlements} लंबित)`
-                    : `Payment Clock (${paymentClock.totalPendingSettlements} pending)`}
-                </Text>
-                <Text style={textStyles.monoBold}>{clockOpen ? '▾' : '▸'}</Text>
-              </Pressable>
-              {clockOpen && (
-                <PaymentClockCard
-                  snapshot={paymentClock}
-                  uiLang={settings.uiLang}
-                  onOpenSettlement={(sid) => navigation.navigate('Slip', { settlementId: sid })}
-                  onRemindFarmer={(slipNo, farmerName, amt) =>
-                    showToast(`${slipNo} (${farmerName}): ${formatINR(amt)} due`)
-                  }
-                />
-              )}
-            </>
-          )}
-
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setKhataOpen((o) => !o)}
-            style={styles.sectionToggleBar}
-          >
-            <Text style={textStyles.bodyBold}>
-              {settings.uiLang === 'hi' ? 'खाता पूछें (Ask Khata)' : 'Ask Your Khata'}
-            </Text>
-            <Text style={textStyles.monoBold}>{khataOpen ? '▾' : '▸'}</Text>
-          </Pressable>
-          {khataOpen && (
-            <AskKhataCard uiLang={settings.uiLang} speechLang={settings.speechLang} />
-          )}
-        </View>
       </KeyboardAwareScrollView>
 
       {/* Sticky action bar above keyboard and tab bar */}
       <View style={styles.stickyBar}>
         <Button
           title={confirmBusy ? '…' : dict.aaj.confirm}
-          variant="primary"
+          variant="confirm"
           disabled={!canConfirm || confirmBusy}
           onPress={handleConfirmClick}
           style={styles.stickyBtn}
@@ -2941,33 +2710,26 @@ const styles = StyleSheet.create({
     marginTop: gap.g2,
   },
   voiceHeroStage: {
-    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: gap.g2,
-    paddingHorizontal: gap.g3,
+    justifyContent: 'center',
+    paddingVertical: gap.g5,
     backgroundColor: colors.paper,
-    borderWidth: 1,
-    borderColor: colors.rule,
     borderRadius: radius.panel,
-    gap: gap.g3,
   },
   voiceHeroStageActive: {
-    backgroundColor: colors.warnSoft,
-    borderColor: colors.ok,
+    backgroundColor: colors.okSoft,
   },
-  micCopyCol: {
-    flex: 1,
-    minWidth: 0,
-    gap: 4,
+  micRipple: {
+    position: 'absolute',
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: 'transparent',
   },
-  listeningWaveRow: {
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  listeningInlineLabel: {
-    fontSize: 13,
-    lineHeight: 18,
+  micRippleActive: {
+    backgroundColor: colors.okSoft,
+    borderWidth: 2,
+    borderColor: colors.okRule,
   },
   micOrbRing: {
     width: 62,
@@ -3006,12 +2768,6 @@ const styles = StyleSheet.create({
     borderColor: colors.ink,
     borderBottomWidth: 2,
   },
-  micHintText: {
-    fontFamily: fonts.sans,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.ink3,
-  },
   voiceActionsRow: {
     flexDirection: 'row',
     gap: gap.g2,
@@ -3019,9 +2775,6 @@ const styles = StyleSheet.create({
   },
   voiceActionBtn: {
     flex: 1,
-  },
-  micHeroTextIdle: {
-    color: colors.ink,
   },
   micHeroTextActive: {
     color: colors.stamp,

@@ -42,6 +42,7 @@ export function DarScreen() {
   const [versions, setVersions] = useState<
     Array<{ id: string; effectiveFrom: string; createdAt: string; rateCard: RateCard }>
   >([]);
+  const [expandedVersionId, setExpandedVersionId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
 
@@ -575,27 +576,72 @@ export function DarScreen() {
       </Panel>
 
       {/* Version history */}
-      <Panel titleHi={dict.dar.historyTitle}>
-        <RuledHeader
-          columns={[
-            { label: dict.dar.effectiveFrom, flex: 1 },
-            { label: dict.dar.mandiName, flex: 1.2 },
-            { label: dict.dar.rounding, flex: 1 },
-          ]}
-        />
-        {versions.map((v) => (
-          <RuledRow key={v.id}>
-            <View style={styles.flex1}>
-              <Text style={textStyles.mono}>{v.effectiveFrom}</Text>
+      <Panel titleHi={dict.dar.historyTitle} titleEn={`${versions.length} versions`}>
+        {versions.map((v) => {
+          const isExpanded = expandedVersionId === v.id;
+          const isActive = v.id === rateCard.id;
+          return (
+            <View key={v.id}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setExpandedVersionId(isExpanded ? null : v.id)}
+                style={styles.versionRow}
+              >
+                <View style={styles.flex1}>
+                  <Text style={[textStyles.monoBold, isActive && styles.activeVersion]}>
+                    {v.effectiveFrom}
+                    {isActive ? (settings.uiLang === 'hi' ? ' · चालू' : ' · Active') : ''}
+                  </Text>
+                  <Text style={textStyles.labelEn}>{v.rateCard.mandiName}</Text>
+                </View>
+                <Text style={textStyles.monoBold}>{isExpanded ? '▾' : '▸'}</Text>
+              </Pressable>
+              {isExpanded && (
+                <View style={styles.versionDetail}>
+                  <Text style={textStyles.labelEn}>
+                    {dict.dar.rounding}: {v.rateCard.rounding}
+                  </Text>
+                  <RuledHeader
+                    columns={[
+                      { label: settings.uiLang === 'hi' ? 'कटौती' : 'Head', flex: 1.4 },
+                      { label: dict.dar.colBasis, flex: 1 },
+                      { label: dict.dar.rateLabel, flex: 0.8, align: 'right' },
+                      { label: settings.uiLang === 'hi' ? 'वहन' : 'Bearer', flex: 0.7, align: 'right' },
+                    ]}
+                  />
+                  {v.rateCard.heads.map((h) => {
+                    const displayRate =
+                      h.basis === 'per_bag_weight' || h.basis === 'flat_weight'
+                        ? String(h.rate)
+                        : String(h.rate / 100);
+                    return (
+                      <RuledRow key={h.key}>
+                        <View style={styles.flex14}>
+                          <Text style={[textStyles.body, !h.enabled && styles.muted]}>
+                            {settings.uiLang === 'hi' ? h.labelHi : h.labelEn}
+                          </Text>
+                        </View>
+                        <View style={styles.flex1}>
+                          <Text style={textStyles.labelEn}>{h.basis}</Text>
+                        </View>
+                        <View style={styles.ovRateCol}>
+                          <Text style={[textStyles.num, !h.enabled && styles.muted]}>
+                            {h.enabled ? displayRate : '—'}
+                          </Text>
+                        </View>
+                        <View style={styles.ovBtnCol}>
+                          <Text style={[textStyles.labelEn, h.bearer === 'buyer' && styles.bearerTextBuyer]}>
+                            {h.bearer === 'buyer' ? dict.dar.bearerBuyer : dict.dar.bearerFarmer}
+                          </Text>
+                        </View>
+                      </RuledRow>
+                    );
+                  })}
+                </View>
+              )}
             </View>
-            <View style={styles.flex12}>
-              <Text style={textStyles.small}>{v.rateCard.mandiName}</Text>
-            </View>
-            <View style={styles.flex1}>
-              <Text style={textStyles.mono}>{v.rateCard.rounding}</Text>
-            </View>
-          </RuledRow>
-        ))}
+          );
+        })}
       </Panel>
 
       <PickerModal
@@ -831,5 +877,29 @@ const styles = StyleSheet.create({
   ovBtnCol: {
     flex: 0.7,
     alignItems: 'flex-end',
+  },
+  versionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: gap.g2,
+    paddingHorizontal: gap.g1,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.rule,
+    minHeight: 48,
+  },
+  versionDetail: {
+    padding: gap.g2,
+    backgroundColor: colors.sheet,
+    borderRadius: radius.base,
+    gap: gap.g1,
+    marginBottom: gap.g2,
+  },
+  activeVersion: {
+    color: colors.stamp,
+  },
+  flex14: {
+    flex: 1.4,
+    minWidth: 0,
   },
 });

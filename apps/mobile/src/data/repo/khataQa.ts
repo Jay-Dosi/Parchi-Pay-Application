@@ -8,16 +8,16 @@ import {
 } from '@parchi/core';
 import {
   getConfiguredAiBackendUrl,
-  getConfiguredGeminiApiKey,
+  getConfiguredRagApiKey,
   getIstDate,
   isLlmConfigured,
   PLACEHOLDER_CONFIG_RE,
-  resolveGeminiModel,
+  getRagModel,
 } from '../config';
 import type { DbAdapter } from '../db';
 import { buildAllChunks } from '../rag/chunker';
 import { indexChunks, retrieveChunks, type RetrievedChunk } from '../rag/retriever';
-import { getAndroidSettings, listFarmers } from '../services/store';
+import { listFarmers } from '../services/store';
 import { getFarmerLedger } from './farmers';
 
 export interface KhataQaResult {
@@ -33,26 +33,52 @@ function addDaysIst(baseDate: string, deltaDays: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
+const RAG_SYSTEM_HEADER = `\
+You are "Ask Khata", a strict mandi ledger assistant embedded inside the Parchi Pay app.
+
+SCOPE — you ONLY answer questions about:
+  • Farmers registered in this khata (names, count, balances)
+  • Settlements / slips (confirmed, pending, today's, weekly)
+  • Payouts and dues (cash given, UPI, pending amounts)
+  • Commodity rates, weights, gross/net amounts on slips
+  • Mandi charges, commission, deductions on a slip
+  • Comparisons between dates using the data provided
+
+OUT OF SCOPE — refuse politely if the question is about:
+  • General knowledge, news, recipes, weather, math homework, etc.
+  • Topics unrelated to this business's ledger data
+  • Requests to write code, poems, stories, or anything creative
+  • Other apps, businesses, or external systems
+
+RULES:
+  1. Answer ONLY from the data chunks provided. Never invent numbers or names.
+  2. If the data is insufficient to answer, say so honestly.
+  3. If the question is out of scope, set "outOfScope": true and give a polite refusal.
+  4. Return ONLY valid JSON — no markdown fences, no extra keys:
+     {"answerHi": "...", "answerEn": "...", "outOfScope": false}
+  5. answerHi must be in Hindi (Devanagari script). answerEn in English.
+  6. Keep answers concise: 1–3 sentences maximum.`;
+
 function buildFocusedPrompt(chunks: RetrievedChunk[]): string {
-  const lines = [
-    'You are a mandi khata (ledger) assistant. Answer from the data chunks below only.',
-    'Never invent numbers. If the data is insufficient, say so clearly.',
-    'Return JSON: {"answerHi": "...", "answerEn": "..."}. answerHi in Hindi, answerEn in English. 1-3 sentences.',
-    '',
-    '--- RELEVANT DATA (ranked by relevance) ---',
-  ];
-  chunks.forEach((r, i) => {
-    lines.push(`[${i + 1}] ${r.chunk.text}`);
-  });
+  const lines = [RAG_SYSTEM_HEADER, '', '--- RELEVANT DATA (ranked by relevance) ---'];
+  chunks.forEach((r, i) => lines.push(`[${i + 1}] ${r.chunk.text}`));
+  lines.push('--- END ---');
+  return lines.join('\n');
+}
+
+function buildFullContextPrompt(allChunks: import('../rag/chunker').RagChunk[]): string {
+  const lines = [RAG_SYSTEM_HEADER, '', '--- FULL KHATA CONTEXT ---'];
+  allChunks.forEach((c) => lines.push(c.text));
   lines.push('--- END ---');
   return lines.join('\n');
 }
 
 async function ensureRagIndex(db: DbAdapter, today: string): Promise<void> {
   try {
-    const count = await db.get<{ n: number }>('SELECT COUNT(*) as n FROM rag_index');
-    if (!count || count.n === 0) {
-      console.info('[KhataRAG] Index empty — building on demand');
+    // Rebuild if empty OR if the meta_summary chunk is missing (older index built before meta was added)
+    const metaRow = await db.get<{ id: string }>("SELECT id FROM rag_index WHERE id = 'meta_summary' LIMIT 1");
+    if (!metaRow) {
+      console.info('[KhataRAG] Index stale or empty — rebuilding');
       const chunks = await buildAllChunks(db, today);
       await indexChunks(db, chunks);
     }
@@ -61,45 +87,35 @@ async function ensureRagIndex(db: DbAdapter, today: string): Promise<void> {
   }
 }
 
-async function askGeminiKhata(
-  db: DbAdapter,
+interface GeminiRagAnswer {
+  answerHi: string;
+  answerEn: string;
+  outOfScope: boolean;
+}
+
+/** Call Gemini with a system prompt + user question. Returns parsed answer or null. */
+async function callGeminiRag(
+  systemPrompt: string,
   question: string,
-  today: string,
-): Promise<KhataQaResult | null> {
-  const androidSettings = await getAndroidSettings(db);
-  const backendUrl = getConfiguredAiBackendUrl();
-  const rawApiKey = getConfiguredGeminiApiKey();
-
-  if (!isLlmConfigured({ apiKey: rawApiKey, backendUrl })) return null;
-
-  await ensureRagIndex(db, today);
-
-  const retrieved = await retrieveChunks(db, question, today, 6);
-  if (retrieved.length === 0) {
-    console.warn('[KhataRAG] No relevant chunks found — falling back to deterministic');
-    return null;
-  }
-
-  const model = resolveGeminiModel(androidSettings.aiModel);
-  const systemPrompt = buildFocusedPrompt(retrieved);
-  const apiKey = rawApiKey && !PLACEHOLDER_CONFIG_RE.test(rawApiKey) ? rawApiKey : '';
-  const cleanBackendUrl = backendUrl && !PLACEHOLDER_CONFIG_RE.test(backendUrl) ? backendUrl : '';
-
+  model: string,
+  apiKey: string,
+  backendUrl: string,
+  timeoutMs = 10000,
+): Promise<GeminiRagAnswer | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
-
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    let parsed: { answerHi?: string; answerEn?: string } | null = null;
+    let parsed: { answerHi?: string; answerEn?: string; outOfScope?: boolean } | null = null;
 
-    if (cleanBackendUrl) {
-      const resp = await fetch(`${cleanBackendUrl}/api/khata-ask`, {
+    if (backendUrl) {
+      const resp = await fetch(`${backendUrl}/api/khata-ask`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ question, context: systemPrompt, model }),
         signal: controller.signal,
       });
       if (!resp.ok) return null;
-      parsed = (await resp.json()) as { answerHi?: string; answerEn?: string };
+      parsed = (await resp.json()) as typeof parsed;
     } else {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const resp = await fetch(endpoint, {
@@ -108,12 +124,14 @@ async function askGeminiKhata(
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemPrompt }] },
           contents: [{ role: 'user', parts: [{ text: question }] }],
-          generationConfig: { temperature: 0, maxOutputTokens: 400, responseMimeType: 'application/json' },
+          generationConfig: { temperature: 0, maxOutputTokens: 500, responseMimeType: 'application/json' },
         }),
         signal: controller.signal,
       });
       if (!resp.ok) {
-        console.warn('[KhataRAG] Gemini API error', { status: resp.status });
+        let errBody = '';
+        try { errBody = await resp.text(); } catch { /* ignore */ }
+        console.warn('[KhataRAG] Gemini API error', { status: resp.status, model, body: errBody.slice(0, 500) });
         return null;
       }
       const body = (await resp.json()) as {
@@ -121,32 +139,74 @@ async function askGeminiKhata(
       };
       const rawText = body.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim();
       if (!rawText) return null;
-      console.info('[KhataRAG] Gemini response', {
-        rawText: rawText.slice(0, 200),
-        topChunkScore: retrieved[0]?.score.toFixed(3),
-        chunksUsed: retrieved.length,
-      });
-      parsed = JSON.parse(rawText) as { answerHi?: string; answerEn?: string };
+      // Strip markdown code fences if Gemini wraps in ```json ... ```
+      const clean = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+      parsed = JSON.parse(clean) as typeof parsed;
     }
 
-    if (parsed?.answerHi && parsed?.answerEn) {
-      return {
-        intent: 'RAG',
-        answerHi: parsed.answerHi,
-        answerEn: parsed.answerEn,
-        needsClarification: false,
-        source: 'gemini',
-      };
-    }
-    return null;
+    if (!parsed?.answerHi || !parsed?.answerEn) return null;
+    return {
+      answerHi: parsed.answerHi,
+      answerEn: parsed.answerEn,
+      outOfScope: parsed.outOfScope === true,
+    };
   } catch (err) {
-    console.warn('[KhataRAG] Gemini failed', {
-      error: err instanceof Error ? err.message : String(err),
-    });
+    console.warn('[KhataRAG] callGeminiRag error', { error: err instanceof Error ? err.message : String(err) });
     return null;
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function askGeminiKhata(
+  db: DbAdapter,
+  question: string,
+  today: string,
+): Promise<KhataQaResult | null> {
+  const apiKey = getConfiguredRagApiKey();
+  const backendUrl = getConfiguredAiBackendUrl();
+
+  if (!isLlmConfigured({ apiKey, backendUrl })) return null;
+
+  const model = getRagModel();
+  const cleanBackendUrl = backendUrl && !PLACEHOLDER_CONFIG_RE.test(backendUrl) ? backendUrl : '';
+  const cleanApiKey = apiKey && !PLACEHOLDER_CONFIG_RE.test(apiKey) ? apiKey : '';
+
+  // ── Stage 1: RAG retrieval ────────────────────────────────────────────────
+  await ensureRagIndex(db, today);
+  const retrieved = await retrieveChunks(db, question, today, 6);
+
+  if (retrieved.length > 0) {
+    const systemPrompt = buildFocusedPrompt(retrieved);
+    console.info('[KhataRAG] RAG retrieval', { chunks: retrieved.length, topScore: retrieved[0]?.score.toFixed(3) });
+    const answer = await callGeminiRag(systemPrompt, question, model, cleanApiKey, cleanBackendUrl);
+    if (answer) {
+      if (answer.outOfScope) {
+        console.info('[KhataRAG] Out-of-scope question flagged by LLM');
+        return { intent: 'RAG', answerHi: answer.answerHi, answerEn: answer.answerEn, needsClarification: false, source: 'gemini' };
+      }
+      return { intent: 'RAG', answerHi: answer.answerHi, answerEn: answer.answerEn, needsClarification: false, source: 'gemini' };
+    }
+    console.warn('[KhataRAG] Gemini call failed after RAG — trying full-context fallback');
+  } else {
+    console.warn('[KhataRAG] No chunks retrieved — trying full-context fallback');
+  }
+
+  // ── Stage 2: Full context dump fallback ──────────────────────────────────
+  try {
+    const allChunks = await buildAllChunks(db, today);
+    const fullPrompt = buildFullContextPrompt(allChunks);
+    console.info('[KhataRAG] Full-context fallback', { totalChunks: allChunks.length });
+    const answer = await callGeminiRag(fullPrompt, question, model, cleanApiKey, cleanBackendUrl, 15000);
+    if (answer) {
+      // Out-of-scope from full-context: return as-is (LLM gave polite refusal)
+      return { intent: 'RAG', answerHi: answer.answerHi, answerEn: answer.answerEn, needsClarification: answer.outOfScope, source: 'gemini' };
+    }
+  } catch (err) {
+    console.warn('[KhataRAG] Full-context fallback failed', { error: err instanceof Error ? err.message : String(err) });
+  }
+
+  return null;
 }
 
 async function answerDeterministic(
@@ -163,6 +223,27 @@ async function answerDeterministic(
       answerHi: parsed.clarificationHi ?? 'कृपया प्रश्न स्पष्ट करें।',
       answerEn: parsed.clarificationEn ?? 'Please clarify your question.',
       needsClarification: true,
+      source: 'local',
+    };
+  }
+
+  if (parsed.intent === 'FARMER_COUNT') {
+    const count = farmers.length;
+    if (count === 0) {
+      return {
+        intent: 'FARMER_COUNT',
+        answerHi: 'अभी खाते में कोई किसान पंजीकृत नहीं है।',
+        answerEn: 'No farmers have been registered in the khata yet.',
+        needsClarification: false,
+        source: 'local',
+      };
+    }
+    const preview = farmers.slice(0, 5).map((f) => f.nameHi || f.nameEn).join(', ');
+    return {
+      intent: 'FARMER_COUNT',
+      answerHi: `खाते में कुल ${count} किसान पंजीकृत हैं${count <= 5 ? `: ${preview}` : ''}.`,
+      answerEn: `${count} farmer${count === 1 ? '' : 's'} registered${count <= 5 ? `: ${farmers.slice(0, 5).map((f) => f.nameEn || f.nameHi).join(', ')}` : ''}.`,
+      needsClarification: false,
       source: 'local',
     };
   }

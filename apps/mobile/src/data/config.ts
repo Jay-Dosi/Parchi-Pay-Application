@@ -1,10 +1,11 @@
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
+const VALID_GEMINI_PREFIX_RE = /^gemini-/i;
+
 export function resolveGeminiModel(model?: string): string {
   const trimmed = (model ?? '').trim();
-  return !trimmed || trimmed.toLowerCase().startsWith('claude')
-    ? DEFAULT_GEMINI_MODEL
-    : trimmed;
+  if (!trimmed || !VALID_GEMINI_PREFIX_RE.test(trimmed)) return DEFAULT_GEMINI_MODEL;
+  return trimmed;
 }
 
 export interface AndroidSettings {
@@ -42,6 +43,20 @@ export function getConfiguredGeminiApiKey(): string {
   const raw = (process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '').trim();
   if (!raw || PLACEHOLDER_CONFIG_RE.test(raw)) return '';
   return raw;
+}
+
+/** API key for the RAG pipeline (embeddings + LLM answering). Falls back to main Gemini key. */
+export function getConfiguredRagApiKey(): string {
+  const ragRaw = (process.env.EXPO_PUBLIC_RAG_GEMINI_API_KEY ?? '').trim();
+  if (ragRaw && !PLACEHOLDER_CONFIG_RE.test(ragRaw)) return ragRaw;
+  return getConfiguredGeminiApiKey();
+}
+
+/** LLM model used for RAG answers. Defaults to gemini-3.5-flash-lite. */
+export function getRagModel(): string {
+  const raw = (process.env.EXPO_PUBLIC_RAG_MODEL ?? '').trim();
+  if (raw && !PLACEHOLDER_CONFIG_RE.test(raw)) return raw;
+  return 'gemini-3.5-flash-lite';
 }
 
 export function getConfiguredAiBackendUrl(): string {

@@ -132,7 +132,6 @@ export function AuthScreen() {
   const [name, setName] = useState('');
   const [firmName, setFirmName] = useState('');
   const [mandiName, setMandiName] = useState('Indore Mandi');
-  const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -352,7 +351,7 @@ export function AuthScreen() {
                 value={password}
                 onChangeText={setPassword}
                 placeholder="••••"
-                secureTextEntry={!showPassword}
+                secureTextEntry
                 autoCapitalize="none"
                 mono
                 returnKeyType={mode === 'signup' ? 'next' : 'done'}
@@ -373,7 +372,7 @@ export function AuthScreen() {
                   value={confirmPassword}
                   onChangeText={setConfirmPassword}
                   placeholder="••••"
-                  secureTextEntry={!showPassword}
+                  secureTextEntry
                   autoCapitalize="none"
                   mono
                   returnKeyType="done"
@@ -383,21 +382,6 @@ export function AuthScreen() {
               )}
 
               <View style={styles.helperRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setShowPassword((v) => !v)}
-                  style={styles.helperHit}
-                >
-                  <Text style={styles.mutedLinkText}>
-                    {showPassword
-                      ? isHi
-                        ? 'पासवर्ड छुपाएँ'
-                        : 'Hide password'
-                      : isHi
-                        ? 'पासवर्ड देखें'
-                        : 'Show password'}
-                  </Text>
-                </Pressable>
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => switchMode(mode === 'login' ? 'signup' : 'login')}

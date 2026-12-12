@@ -9,6 +9,7 @@ import {
 } from '@parchi/core';
 import { ConfirmSheet } from '../../src/components/ConfirmSheet';
 import { MandiGuardCard } from '../../src/components/MandiGuardCard';
+import { TopBar } from '../../src/components/TopBar';
 import { api } from '../../src/data/api';
 import { DEFAULT_SETTINGS, SEED_FARMERS } from '../../src/data/seed';
 import { getAndroidDict, getDict } from '../../src/i18n';
@@ -863,5 +864,55 @@ describe('Parchi-Pay Component Tests', () => {
       mockAppState.llmConfigured = previousLlm;
       mockAppState.androidSettings = previousSettings;
     }
+  });
+
+  it('renders TopBar with separate firm and mandi lines without merging them into one truncated string', async () => {
+    const onToggleLang = jest.fn();
+    const { getByText, getByLabelText } = await render(
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 360, height: 800 },
+          insets: { top: 24, left: 0, right: 0, bottom: 0 },
+        }}
+      >
+        <TopBar
+          settings={DEFAULT_SETTINGS}
+          todayDate="2026-12-12"
+          todayCount={0}
+          onToggleLang={onToggleLang}
+        />
+      </SafeAreaProvider>,
+    );
+
+    expect(getByText(DEFAULT_SETTINGS.firmNameHi)).toBeTruthy();
+    expect(getByText(DEFAULT_SETTINGS.mandiNameHi)).toBeTruthy();
+    expect(getByText('2026-12-12')).toBeTruthy();
+    expect(getByText('Demo')).toBeTruthy();
+
+    fireEvent.press(getByLabelText('English'));
+    expect(onToggleLang).toHaveBeenCalledWith('en');
+  });
+
+  it('renders TopBar in English with MP Strict badge', async () => {
+    const onToggleLang = jest.fn();
+    const { getByText } = await render(
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 360, height: 800 },
+          insets: { top: 24, left: 0, right: 0, bottom: 0 },
+        }}
+      >
+        <TopBar
+          settings={{ ...DEFAULT_SETTINGS, uiLang: 'en', profile: 'mp' }}
+          todayDate="2026-12-12"
+          todayCount={1}
+          onToggleLang={onToggleLang}
+        />
+      </SafeAreaProvider>,
+    );
+
+    expect(getByText(DEFAULT_SETTINGS.firmNameEn)).toBeTruthy();
+    expect(getByText(DEFAULT_SETTINGS.mandiNameEn)).toBeTruthy();
+    expect(getByText('MP Strict')).toBeTruthy();
   });
 });

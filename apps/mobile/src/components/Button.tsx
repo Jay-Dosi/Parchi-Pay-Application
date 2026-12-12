@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { colors, fonts, gap, radius } from '../theme/tokens';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
+export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'confirm';
 
 interface ButtonProps {
   title: string;
@@ -55,7 +55,8 @@ export function Button({
         variant === 'secondary' && styles.secondary,
         variant === 'danger' && styles.danger,
         variant === 'ghost' && styles.ghost,
-        disabled && (variant === 'primary' ? styles.primaryDisabled : styles.disabled),
+        variant === 'confirm' && styles.confirm,
+        disabled && (variant === 'primary' || variant === 'confirm' ? styles.primaryDisabled : styles.disabled),
         pressed && !disabled && styles.pressed,
         style,
       ]}
@@ -70,7 +71,8 @@ export function Button({
             variant === 'secondary' && styles.textSecondary,
             variant === 'danger' && styles.textDanger,
             variant === 'ghost' && styles.textGhost,
-            disabled && (variant === 'primary' ? styles.textPrimaryDisabled : styles.textDisabled),
+            variant === 'confirm' && styles.textConfirm,
+            disabled && (variant === 'primary' || variant === 'confirm' ? styles.textPrimaryDisabled : styles.textDisabled),
             textStyle,
           ]}
         >
@@ -83,19 +85,22 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
-    minHeight: 48,
-    minWidth: 48,
+    minHeight: 44,
+    minWidth: 44,
     borderRadius: radius.input,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   md: {
     paddingVertical: gap.g2,
     paddingHorizontal: gap.g4,
   },
   sm: {
-    paddingVertical: gap.g1,
+    minHeight: 34,
+    minWidth: 0,
+    paddingVertical: gap.g1 + 2,
     paddingHorizontal: gap.g3,
   },
   inner: {
@@ -107,36 +112,34 @@ const styles = StyleSheet.create({
   primary: {
     backgroundColor: colors.stamp,
     borderColor: colors.stampHover,
-    borderBottomWidth: 3,
   },
   primaryDisabled: {
     backgroundColor: colors.rule,
     borderColor: colors.ruleStrong,
-    borderBottomWidth: 1,
   },
   secondary: {
     backgroundColor: colors.paper,
-    borderColor: colors.ruleStrong,
-    borderBottomWidth: 2,
+    borderColor: colors.rule,
   },
   danger: {
     backgroundColor: colors.stampSoft,
-    borderColor: colors.stamp,
-    borderBottomWidth: 2,
+    borderColor: colors.stampRule,
   },
   ghost: {
-    backgroundColor: colors.sheet,
-    borderColor: colors.rule,
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
+  },
+  confirm: {
+    backgroundColor: colors.okSoft,
+    borderColor: colors.okRule,
   },
   disabled: {
     backgroundColor: colors.paper,
     borderColor: colors.rule,
-    borderBottomWidth: 1,
+    opacity: 0.5,
   },
   pressed: {
-    borderBottomWidth: 1,
-    backgroundColor: colors.stampSoft,
-    opacity: 0.92,
+    opacity: 0.75,
   },
   textBase: {
     fontFamily: fonts.sansBold,
@@ -145,8 +148,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   textSm: {
-    fontSize: 14,
-    lineHeight: 22,
+    fontSize: 13,
+    lineHeight: 20,
   },
   textPrimary: {
     color: colors.sheet,
@@ -162,6 +165,9 @@ const styles = StyleSheet.create({
   },
   textGhost: {
     color: colors.ink,
+  },
+  textConfirm: {
+    color: colors.ok,
   },
   textDisabled: {
     color: colors.ink3,

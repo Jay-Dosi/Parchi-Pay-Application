@@ -176,6 +176,7 @@ export async function syncSettingsForAccount(
       firmNameEn: account.firmNameEn,
       mandiNameHi: account.mandiName,
       mandiNameEn: account.mandiName,
+      ...(isLive ? { profile: 'mp' as const } : {}),
       ...(isLive && current.licenceNo === DEFAULT_SETTINGS.licenceNo ? { licenceNo: '—' } : {}),
     });
     if (isLive) {

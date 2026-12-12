@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import * as DocumentPicker from 'expo-document-picker';
+import { File } from 'expo-file-system';
 import * as Print from 'expo-print';
 import { formatINR, type Farmer } from '@parchi/core';
 import { AskKhataCard } from '../../components/AskKhataCard';
@@ -39,9 +41,8 @@ export function KhataScreen() {
   const { farmers, settings } = boot;
 
   const [csvOpen, setCsvOpen] = useState(false);
-  const [csvText, setCsvText] = useState(
-    'name_en,name_hi,village,phone,upi_vpa,opening_balance,existing_advance\n',
-  );
+  const [csvText, setCsvText] = useState('');
+  const [csvFileName, setCsvFileName] = useState('');
   const [csvPreview, setCsvPreview] = useState<CsvImportPreview | null>(null);
   const dict = getDict(settings.uiLang);
   const adict = getAndroidDict(settings.uiLang);
@@ -250,26 +251,47 @@ export function KhataScreen() {
     >
       {csvOpen && (
         <View style={styles.inlineForm}>
-          <Field
-            label={
-              settings.uiLang === 'hi'
-                ? 'CSV पंक्तियाँ (नाम, हिन्दी नाम, गाँव, फोन, UPI, पिछला बकाया, अग्रिम)'
-                : 'Farmer CSV (name_en, name_hi, village, phone, upi_vpa, opening_balance, existing_advance)'
-            }
-            multiline
-            value={csvText}
-            onChangeText={setCsvText}
+          <Text style={textStyles.labelEn}>
+            {settings.uiLang === 'hi'
+              ? 'फ़ॉर्मेट: name_en, name_hi, village, phone, upi_vpa, opening_balance, existing_advance'
+              : 'Format: name_en, name_hi, village, phone, upi_vpa, opening_balance, existing_advance'}
+          </Text>
+          <Button
+            title={settings.uiLang === 'hi' ? 'CSV फ़ाइल चुनें' : 'Pick CSV File'}
+            variant="secondary"
+            size="sm"
+            onPress={async () => {
+              const picked = await DocumentPicker.getDocumentAsync({
+                type: ['text/csv', 'text/comma-separated-values', 'text/plain'],
+                copyToCacheDirectory: true,
+              });
+              if (picked.canceled || !picked.assets[0]) return;
+              const asset = picked.assets[0];
+              const file = new File(asset.uri);
+              const text = await file.text();
+              setCsvText(text);
+              setCsvFileName(asset.name ?? 'file.csv');
+              setCsvPreview(null);
+            }}
           />
+          {csvFileName ? (
+            <Text style={textStyles.labelEn}>
+              {csvFileName} · {csvText.split('\n').filter(Boolean).length - 1}{' '}
+              {settings.uiLang === 'hi' ? 'पंक्तियाँ' : 'rows'}
+            </Text>
+          ) : null}
           <View style={styles.detailActions}>
-            <Button
-              title={settings.uiLang === 'hi' ? 'जाँचें (Preview)' : 'Validate CSV'}
-              variant="secondary"
-              size="sm"
-              onPress={async () => {
-                const res = await api.previewFarmerCsv(csvText);
-                setCsvPreview(res);
-              }}
-            />
+            {csvText ? (
+              <Button
+                title={settings.uiLang === 'hi' ? 'जाँचें (Preview)' : 'Validate CSV'}
+                variant="secondary"
+                size="sm"
+                onPress={async () => {
+                  const res = await api.previewFarmerCsv(csvText);
+                  setCsvPreview(res);
+                }}
+              />
+            ) : null}
             {csvPreview && csvPreview.validRows.length > 0 && (
               <Button
                 title={`Import ${csvPreview.validRows.length} farmers`}
@@ -280,6 +302,8 @@ export function KhataScreen() {
                   await reloadBootstrap();
                   setCsvPreview(null);
                   setCsvOpen(false);
+                  setCsvText('');
+                  setCsvFileName('');
                   showToast(`Imported ${res.importedCount} farmers`);
                 }}
               />

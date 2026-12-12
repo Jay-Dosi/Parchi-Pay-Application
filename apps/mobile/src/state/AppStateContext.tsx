@@ -26,7 +26,6 @@ import {
 } from '../data/config';
 import { setDraftAccountScope } from '../data/draft';
 import { DEFAULT_SETTINGS } from '../data/seed';
-import { isSupabaseConfigured } from '../data/sync';
 import { runRuntimeGuard, type RuntimeCheckResult } from '../runtimeGuard';
 
 interface AppStateContextValue {
@@ -161,7 +160,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, [androidSettings.appLock]);
 
   useEffect(() => {
-    if (!ready || !authAccount || !isSupabaseConfigured()) return;
+    if (!ready || !authAccount) return;
     let cancelled = false;
     const doSync = () => {
       if (cancelled) return;

@@ -42,8 +42,8 @@ export function Banner({ variant = 'warn', children, style }: BannerProps) {
 const styles = StyleSheet.create({
   base: {
     borderWidth: 1,
-    borderRadius: radius.base,
-    paddingVertical: gap.g2,
+    borderRadius: radius.input,
+    paddingVertical: gap.g3,
     paddingHorizontal: gap.g3,
   },
   warn: {
@@ -55,8 +55,8 @@ const styles = StyleSheet.create({
     borderColor: colors.stampRule,
   },
   ok: {
-    backgroundColor: colors.paper,
-    borderColor: colors.ok,
+    backgroundColor: colors.okSoft,
+    borderColor: colors.okRule,
   },
   warnText: {
     color: colors.warn,

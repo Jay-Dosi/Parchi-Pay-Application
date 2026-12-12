@@ -39,10 +39,14 @@ export function Panel({
 const styles = StyleSheet.create({
   panel: {
     backgroundColor: colors.sheet,
-    borderWidth: 1,
-    borderColor: colors.rule,
     borderRadius: radius.panel,
     padding: gap.g4,
+    overflow: 'hidden',
+    shadowColor: colors.ink,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.07,
+    shadowRadius: 6,
+    elevation: 2,
   },
   header: {
     flexDirection: 'row',
@@ -50,21 +54,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: gap.g2,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.rule,
-    paddingBottom: gap.g2,
-    marginBottom: gap.g3,
+    paddingBottom: gap.g3,
+    marginBottom: gap.g2,
   },
   titleRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'baseline',
-    gap: gap.g2,
+    flexDirection: 'column',
     flexShrink: 1,
+    gap: 2,
   },
   subLabel: {
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.3,
   },
   right: {
     flexShrink: 0,

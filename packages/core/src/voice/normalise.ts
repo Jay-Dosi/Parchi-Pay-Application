@@ -39,7 +39,10 @@ export function normaliseText(rawText: string): string {
 }
 
 const TOKEN_RE =
-  /₹|%|@|\/-+|\/|-+|(?:\d|[०-९])(?:[\d०-९,]*(?:\d|[०-९]))?(?:\.[\d०-९]+)?|[a-zA-Z]+|[^\s,;|!?।₹%@\/\-]+/g;
+  /₹|%|@|\/-+|\/|-+|\d+:(?:15|30|45)\b|(?:\d|[०-९])(?:[\d०-९,]*(?:\d|[०-९]))?(?:\.[\d०-९]+)?|[a-zA-Z]+|[^\s,;|!?।₹%@\/\-]+/g;
+
+// Maps clock-fraction minutes to decimal fractions: :15→0.25, :30→0.5, :45→0.75
+const CLOCK_FRAC: Record<string, number> = { '15': 0.25, '30': 0.5, '45': 0.75 };
 
 /**
  * Tokenise rawText while preserving exact character offsets in rawText.
@@ -77,6 +80,15 @@ export function tokeniseWithSpans(rawText: string): RawToken[] {
     }
 
     const mapped = mapDevanagariDigits(tok);
+
+    // Handle clock-fraction notation: "4:30" → 4.5, "4:15" → 4.25, "4:45" → 4.75
+    const clockMatch = /^(\d+):(15|30|45)$/.exec(mapped);
+    if (clockMatch) {
+      const decimalValue = parseInt(clockMatch[1]!, 10) + CLOCK_FRAC[clockMatch[2]!]!;
+      tokens.push({ raw: tok, norm: String(decimalValue), start, end, isNumeric: true, numericValue: decimalValue });
+      continue;
+    }
+
     const cleanedNum = mapped.replace(/,/g, '');
     const isNumeric = /^\d+(\.\d+)?$/.test(cleanedNum);
 

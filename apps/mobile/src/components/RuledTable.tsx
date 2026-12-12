@@ -60,13 +60,16 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.ruleStrong,
     paddingVertical: gap.g2,
+    paddingHorizontal: 2,
     gap: gap.g2,
   },
   headerText: {
     fontFamily: fonts.sansBold,
-    fontSize: 12,
-    lineHeight: 19,
+    fontSize: 11,
+    lineHeight: 18,
     color: colors.ink3,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
   alignRight: {
     textAlign: 'right',
@@ -78,11 +81,11 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: colors.rule,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.ruleStrong,
     paddingVertical: gap.g2,
     gap: gap.g2,
-    minHeight: 44,
+    minHeight: 40,
   },
   rowSubtotal: {
     borderTopWidth: 1,

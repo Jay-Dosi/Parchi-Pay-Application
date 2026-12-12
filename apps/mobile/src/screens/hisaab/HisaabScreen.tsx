@@ -12,20 +12,18 @@ import {
   formatINR,
   formatWeightEn,
   type JurisdictionConfig,
-  type ProfileId,
   type RegisteredIssuerKey,
   type Settings,
-  type UpiSplitStrategy,
 } from '@parchi/core';
 import { OnboardingModal } from '../../components/OnboardingModal';
 import { Banner } from '../../components/Banner';
 import { Button } from '../../components/Button';
+import { LogOutIcon } from '../../components/Icons';
 import { Field } from '../../components/Field';
 import { KeyboardAwareScrollView } from '../../components/KeyboardAwareScrollView';
 import { Panel } from '../../components/Panel';
 import { RuledHeader, RuledRow } from '../../components/RuledTable';
-import { api, type AuditLogRow, type DayReportPayload, type SyncResult } from '../../data/api';
-import { isSupabaseConfigured } from '../../data/sync';
+import { api, type DayReportPayload, type SyncResult } from '../../data/api';
 import {
   resolveGeminiModel,
   type AndroidSettings,
@@ -68,7 +66,6 @@ export function HisaabScreen() {
 
   const [date, setDate] = useState(today);
   const [report, setReport] = useState<DayReportPayload | null>(null);
-  const [utterances, setUtterances] = useState<Array<{ id: string; at: string; text: string }>>([]);
   const [settingsDraft, setSettingsDraft] = useState<Settings>(settings);
   const [androidDraft, setAndroidDraft] = useState<AndroidSettings>(() => ({
     ...androidSettings,
@@ -82,11 +79,9 @@ export function HisaabScreen() {
   const [onboardingMode, setOnboardingMode] = useState<'demo' | 'live'>('demo');
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [issuerKeys, setIssuerKeys] = useState<RegisteredIssuerKey[]>([]);
-  const [auditEntries, setAuditEntries] = useState<AuditLogRow[]>([]);
   const [indicStatus, setIndicStatus] = useState<IndicModelStatus | null>(null);
   const [downloadingIndic, setDownloadingIndic] = useState(false);
   const [downloadProgressPct, setDownloadProgressPct] = useState(0);
-  const [logsSectionOpen, setLogsSectionOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState<SyncResult | null>(null);
 
@@ -105,7 +100,6 @@ export function HisaabScreen() {
     void api.getJurisdictionConfig().then(setJurisdiction).catch(() => {});
     void api.getOnboardingState().then((s) => setOnboardingMode(s.mode)).catch(() => {});
     void api.getTrustedIssuerKeys().then(setIssuerKeys).catch(() => {});
-    void api.getAuditLog(12).then(setAuditEntries).catch(() => {});
     void getIndicModelStatus().then(setIndicStatus).catch(() => {});
   }, []);
 
@@ -141,9 +135,8 @@ export function HisaabScreen() {
   }
 
   const loadDay = useCallback(async (d: string) => {
-    const [rep, utt] = await Promise.all([api.getDayReport(d), api.getUtterances(d)]);
+    const rep = await api.getDayReport(d);
     setReport(rep);
-    setUtterances(utt.utterances);
   }, []);
 
   useEffect(() => {
@@ -414,12 +407,25 @@ export function HisaabScreen() {
       <Panel
         titleHi={dict.hisaab.settingsTitle}
         right={
-          <Button
-            title={dict.hisaab.saveSettings}
-            variant="primary"
-            size="sm"
-            onPress={() => void handleSaveSettings()}
-          />
+          <View style={styles.headerActions}>
+            <Button
+              title={dict.hisaab.saveSettings}
+              variant="primary"
+              size="sm"
+              onPress={() => void handleSaveSettings()}
+            />
+            {authAccount ? (
+              <Button
+                title=""
+                variant="danger"
+                size="sm"
+                icon={<LogOutIcon size={16} color={colors.stamp} />}
+                accessibilityLabel={settings.uiLang === 'hi' ? 'लॉग आउट' : 'Log Out'}
+                onPress={() => void signOut()}
+                style={styles.iconOnlyBtn}
+              />
+            ) : null}
+          </View>
         }
       >
         <View style={styles.fieldsGrid}>
@@ -454,24 +460,6 @@ export function HisaabScreen() {
             onChangeText={(v) => setSettingsDraft({ ...settingsDraft, mandiNameEn: v })}
           />
 
-          <View style={styles.toggleGroup}>
-            <Text style={textStyles.labelEn}>{dict.hisaab.slipSize}</Text>
-            <View style={styles.rowGap}>
-              <Button
-                title={dict.hisaab.slipA5}
-                variant={settingsDraft.slipSize === 'a5' ? 'primary' : 'secondary'}
-                size="sm"
-                onPress={() => setSettingsDraft({ ...settingsDraft, slipSize: 'a5' })}
-              />
-              <Button
-                title={dict.hisaab.slipThermal58}
-                variant={settingsDraft.slipSize === 'thermal58' ? 'primary' : 'secondary'}
-                size="sm"
-                onPress={() => setSettingsDraft({ ...settingsDraft, slipSize: 'thermal58' })}
-              />
-            </View>
-          </View>
-
           <Field
             label={dict.hisaab.upiCap}
             keyboardType="decimal-pad"
@@ -500,67 +488,6 @@ export function HisaabScreen() {
               }
             }}
           />
-
-          <View style={styles.toggleGroup}>
-            <Text style={textStyles.labelEn}>{dict.hisaab.upiSplit}</Text>
-            <View style={styles.rowGap}>
-              <Button
-                title={dict.hisaab.splitGreedy}
-                variant={settingsDraft.upiSplit === 'greedy' ? 'primary' : 'secondary'}
-                size="sm"
-                onPress={() =>
-                  setSettingsDraft({ ...settingsDraft, upiSplit: 'greedy' as UpiSplitStrategy })
-                }
-              />
-              <Button
-                title={dict.hisaab.splitEqual}
-                variant={settingsDraft.upiSplit === 'equal' ? 'primary' : 'secondary'}
-                size="sm"
-                onPress={() =>
-                  setSettingsDraft({ ...settingsDraft, upiSplit: 'equal' as UpiSplitStrategy })
-                }
-              />
-            </View>
-          </View>
-
-          <View style={styles.toggleGroup}>
-            <Text style={textStyles.labelEn}>{dict.hisaab.confirmStep}</Text>
-            <View style={styles.rowGap}>
-              {(['risky', 'always', 'off'] as const).map((mode) => (
-                <Button
-                  key={mode}
-                  title={
-                    mode === 'risky'
-                      ? dict.hisaab.confirmRisky
-                      : mode === 'always'
-                        ? dict.hisaab.confirmAlways
-                        : dict.hisaab.confirmOff
-                  }
-                  variant={settingsDraft.confirmStep === mode ? 'primary' : 'secondary'}
-                  size="sm"
-                  onPress={() => setSettingsDraft({ ...settingsDraft, confirmStep: mode })}
-                />
-              ))}
-            </View>
-          </View>
-
-          <View style={styles.toggleGroup}>
-            <Text style={textStyles.labelEn}>{dict.hisaab.profile}</Text>
-            <View style={styles.rowGap}>
-              <Button
-                title={dict.hisaab.profileDemo}
-                variant={settingsDraft.profile === 'demo' ? 'primary' : 'secondary'}
-                size="sm"
-                onPress={() => setSettingsDraft({ ...settingsDraft, profile: 'demo' as ProfileId })}
-              />
-              <Button
-                title={dict.hisaab.profileMp}
-                variant={settingsDraft.profile === 'mp' ? 'primary' : 'secondary'}
-                size="sm"
-                onPress={() => setSettingsDraft({ ...settingsDraft, profile: 'mp' as ProfileId })}
-              />
-            </View>
-          </View>
 
           {/* Android-specific toggles */}
           <View style={styles.switchRow}>
@@ -628,26 +555,6 @@ export function HisaabScreen() {
               />
             </View>
           ) : null}
-
-          <View style={styles.switchRow}>
-            <Text style={textStyles.body}>{adict.appLockLabel}</Text>
-            <Switch
-              value={androidDraft.appLock}
-              onValueChange={(v) => setAndroidDraft({ ...androidDraft, appLock: v })}
-              trackColor={{ false: colors.rule, true: colors.stampRule }}
-              thumbColor={androidDraft.appLock ? colors.stamp : colors.ink3}
-            />
-          </View>
-
-          <View style={styles.switchRow}>
-            <Text style={textStyles.body}>{adict.thermalBluetoothLabel}</Text>
-            <Switch
-              value={androidDraft.thermalBluetooth}
-              onValueChange={(v) => setAndroidDraft({ ...androidDraft, thermalBluetooth: v })}
-              trackColor={{ false: colors.rule, true: colors.stampRule }}
-              thumbColor={androidDraft.thermalBluetooth ? colors.stamp : colors.ink3}
-            />
-          </View>
 
         </View>
       </Panel>
@@ -748,11 +655,6 @@ export function HisaabScreen() {
 
         <View style={[styles.rowGap, styles.mt3]}>
           <Button
-            title={adict.verifyLink}
-            variant="secondary"
-            onPress={() => navigation.navigate('Verify')}
-          />
-          <Button
             title={adict.selfTestTitle}
             variant="secondary"
             onPress={() => navigation.navigate('SelfTest')}
@@ -777,69 +679,28 @@ export function HisaabScreen() {
           <Text style={textStyles.small}>
             {authAccount.firmNameHi} ({authAccount.mandiName})
           </Text>
-          {isSupabaseConfigured() ? (
-            <View style={[styles.rowGap, styles.mt2]}>
-              <Button
-                title={
-                  syncing
-                    ? (settings.uiLang === 'hi' ? 'सिंक हो रहा है…' : 'Syncing…')
-                    : (settings.uiLang === 'hi' ? 'क्लाउड सिंक करें' : 'Sync to Cloud')
-                }
-                variant="secondary"
-                size="sm"
-                onPress={() => void handleSyncNow()}
-              />
-              {syncResult && (
-                <Text style={[textStyles.labelEn, syncResult.ok ? styles.syncOk : styles.syncErr]}>
-                  {syncResult.ok
-                    ? `OK pushed ${Object.values(syncResult.pushed).reduce((a, b) => a + b, 0)} · pulled ${Object.values(syncResult.pulled).reduce((a, b) => a + b, 0)}`
-                    : `ERR ${syncResult.errors[0]}`}
-                </Text>
-              )}
-            </View>
-          ) : null}
+          <View style={[styles.rowGap, styles.mt2]}>
+            <Button
+              title={
+                syncing
+                  ? (settings.uiLang === 'hi' ? 'सिंक हो रहा है…' : 'Syncing…')
+                  : (settings.uiLang === 'hi' ? 'क्लाउड सिंक करें' : 'Sync to Cloud')
+              }
+              variant="secondary"
+              size="sm"
+              onPress={() => void handleSyncNow()}
+            />
+            {syncResult && (
+              <Text style={[textStyles.labelEn, syncResult.ok ? styles.syncOk : styles.syncErr]}>
+                {syncResult.ok
+                  ? `✓ pushed ${Object.values(syncResult.pushed).reduce((a, b) => a + b, 0)} · pulled ${Object.values(syncResult.pulled).reduce((a, b) => a + b, 0)}`
+                  : `✗ ${syncResult.errors[0]}`}
+              </Text>
+            )}
+          </View>
         </Panel>
       ) : null}
 
-      {/* 6. Logs & Utterances (collapsible) */}
-      <Panel
-        titleHi={settings.uiLang === 'hi' ? 'लॉग व पिछली बोलियाँ' : 'Audit Log & Utterances'}
-        titleEn={`${auditEntries.length} audit · ${utterances.length} voice`}
-        right={
-          <Button
-            title={
-              logsSectionOpen
-                ? settings.uiLang === 'hi'
-                  ? 'बंद करें'
-                  : 'Hide'
-                : settings.uiLang === 'hi'
-                  ? 'देखें'
-                  : 'Show'
-            }
-            variant="secondary"
-            size="sm"
-            onPress={() => setLogsSectionOpen((v) => !v)}
-          />
-        }
-      >
-        {logsSectionOpen ? (
-          <View style={styles.uttList}>
-            {auditEntries.map((a) => (
-              <Text key={a.id} style={textStyles.labelEn}>
-                [{a.category}] {a.action} · {a.actor} · {a.at.slice(0, 19)}
-              </Text>
-            ))}
-            {utterances.map((u) => (
-              <Text key={u.id} style={textStyles.small}>
-                • {u.text}
-              </Text>
-            ))}
-            {auditEntries.length === 0 && utterances.length === 0 ? (
-              <Text style={[textStyles.small, styles.muted]}>{dict.hisaab.noUtterances}</Text>
-            ) : null}
-          </View>
-        ) : null}
-      </Panel>
 
       <OnboardingModal
         visible={onboardingOpen}
@@ -854,7 +715,6 @@ export function HisaabScreen() {
           await api.saveOnboardingState({ completed: true, mode });
           setOnboardingMode(mode);
           await reloadBootstrap();
-          setAuditEntries(await api.getAuditLog(12));
           showToast(settings.uiLang === 'hi' ? 'व्यापारी सेटअप सहेजा गया' : 'Trader setup saved');
         }}
       />
@@ -967,8 +827,14 @@ const styles = StyleSheet.create({
   mt3: {
     marginTop: gap.g3,
   },
-  uttList: {
-    gap: gap.g1,
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: gap.g2,
+  },
+  iconOnlyBtn: {
+    minWidth: 36,
+    paddingHorizontal: gap.g2,
   },
   syncOk: {
     color: colors.ok,

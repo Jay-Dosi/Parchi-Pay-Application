@@ -19,7 +19,7 @@ import { KeyboardAwareScrollView } from '../../components/KeyboardAwareScrollVie
 import { Panel } from '../../components/Panel';
 import { api, type VerifySlipResult } from '../../data/api';
 import { getAndroidDict, getDict } from '../../i18n';
-import type { HisaabStackParamList } from '../../navigation/types';
+import type { VerifyStackParamList } from '../../navigation/types';
 import { useAppState } from '../../state/AppStateContext';
 import { colors, gap } from '../../theme/tokens';
 import { textStyles } from '../../theme/typography';
@@ -41,8 +41,8 @@ export function parseVerifyQrPayload(raw: string): { slipNo?: string; code?: str
 }
 
 export function VerifyScreen({ embedded = false }: { embedded?: boolean }) {
-  const navigation = useNavigation<NativeStackNavigationProp<HisaabStackParamList>>();
-  const route = useRoute<RouteProp<HisaabStackParamList, 'Verify'>>();
+  const navigation = useNavigation<NativeStackNavigationProp<VerifyStackParamList>>();
+  const route = useRoute<RouteProp<VerifyStackParamList, 'VerifyMain'>>();
   const { boot, showToast } = useAppState();
   const dict = getDict(boot.settings.uiLang);
   const adict = getAndroidDict(boot.settings.uiLang);

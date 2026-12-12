@@ -4,6 +4,7 @@ export interface Dict {
     khata: { hi: string; en: string };
     dar: { hi: string; en: string };
     hisaab: { hi: string; en: string };
+    verify: { hi: string; en: string };
   };
   common: {
     save: string;
@@ -274,6 +275,7 @@ export const HI_DICT: Dict = {
     khata: { hi: 'खाता', en: 'Khata' },
     dar: { hi: 'दर', en: 'Dar' },
     hisaab: { hi: 'हिसाब', en: 'Hisaab' },
+    verify: { hi: 'जाँचें', en: 'Verify' },
   },
   common: {
     save: 'सहेजें',
@@ -495,7 +497,7 @@ export const HI_DICT: Dict = {
     pendingPayoutsTitle: 'बाकी UPI किश्तें',
     nonePending: 'कोई किश्त बाकी नहीं।',
     settingsTitle: 'सेटिंग्स',
-    saveSettings: 'सेटिंग्स सहेजें',
+    saveSettings: 'सहेजें',
     saving: 'सहेजा जा रहा है…',
     settingsSaved: 'सेटिंग्स सहेजी गईं।',
     firmNameHi: 'फ़र्म का नाम (हिंदी)',

@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import {
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -10,6 +11,7 @@ import {
 } from 'react-native';
 import { colors, fonts, gap, radius } from '../theme/tokens';
 import { textStyles } from '../theme/typography';
+import { EyeIcon, EyeOffIcon } from './Icons';
 import { useScrollFocusedIntoView, type MeasurableInput } from './KeyboardAwareScrollView';
 
 interface FieldProps extends TextInputProps {
@@ -20,10 +22,11 @@ interface FieldProps extends TextInputProps {
 }
 
 export const Field = React.forwardRef<React.ComponentRef<typeof TextInput>, FieldProps>(function Field(
-  { label, containerStyle, style, mono = false, invalid = false, editable, onFocus, onBlur, ...rest },
+  { label, containerStyle, style, mono = false, invalid = false, editable, onFocus, onBlur, secureTextEntry, ...rest },
   ref,
 ) {
   const [focused, setFocused] = useState(false);
+  const [hidden, setHidden] = useState(secureTextEntry ?? false);
   const internalRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const scrollFocusedIntoView = useScrollFocusedIntoView();
   const disabled = editable === false;
@@ -49,6 +52,7 @@ export const Field = React.forwardRef<React.ComponentRef<typeof TextInput>, Fiel
           disabled && styles.bezelDisabled,
           focused && !disabled && styles.bezelFocused,
           invalid && !disabled && styles.bezelInvalid,
+          secureTextEntry && styles.bezelRow,
         ]}
       >
         <TextInput
@@ -57,6 +61,7 @@ export const Field = React.forwardRef<React.ComponentRef<typeof TextInput>, Fiel
           placeholderTextColor={colors.ink3}
           selectionColor={colors.ink}
           underlineColorAndroid="transparent"
+          secureTextEntry={hidden}
           onFocus={(e) => {
             setFocused(true);
             scrollFocusedIntoView(internalRef.current as unknown as MeasurableInput | null);
@@ -68,6 +73,7 @@ export const Field = React.forwardRef<React.ComponentRef<typeof TextInput>, Fiel
           }}
           style={[
             styles.input,
+            secureTextEntry && styles.inputFlex,
             mono && styles.mono,
             focused && !disabled && styles.inputFocused,
             invalid && !disabled && styles.inputInvalid,
@@ -76,6 +82,17 @@ export const Field = React.forwardRef<React.ComponentRef<typeof TextInput>, Fiel
           ]}
           {...rest}
         />
+        {secureTextEntry ? (
+          <Pressable
+            onPress={() => setHidden((h) => !h)}
+            accessibilityRole="button"
+            accessibilityLabel={hidden ? 'Show password' : 'Hide password'}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={styles.eyeBtn}
+          >
+            {hidden ? <EyeIcon size={18} color={colors.ink3} /> : <EyeOffIcon size={18} color={colors.ink3} />}
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -86,29 +103,28 @@ const styles = StyleSheet.create({
     marginBottom: gap.g1,
   },
   bezel: {
-    backgroundColor: colors.paper,
     borderWidth: 1,
     borderColor: colors.rule,
-    borderRadius: radius.input + 2,
-    padding: 2,
+    borderRadius: radius.input,
+    backgroundColor: colors.printBg,
   },
   bezelFocused: {
+    borderColor: colors.ink,
+    borderWidth: 1.5,
     backgroundColor: colors.mark,
-    borderColor: colors.ruleStrong,
   },
   bezelInvalid: {
+    borderColor: colors.stamp,
+    borderWidth: 1.5,
     backgroundColor: colors.stampSoft,
-    borderColor: colors.stampRule,
   },
   bezelDisabled: {
-    backgroundColor: 'transparent',
     borderWidth: 0,
-    padding: 0,
+    backgroundColor: 'transparent',
   },
   input: {
-    backgroundColor: colors.printBg,
-    borderWidth: 1,
-    borderColor: colors.ruleStrong,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
     borderRadius: radius.input,
     minHeight: 44,
     paddingHorizontal: gap.g3,
@@ -118,18 +134,22 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     color: colors.ink,
   },
-  inputFocused: {
-    borderWidth: 1.5,
-    borderColor: colors.ink,
-  },
-  inputInvalid: {
-    borderWidth: 1.5,
-    borderColor: colors.stamp,
-  },
+  inputFocused: {},
+  inputInvalid: {},
   inputDisabled: {
-    backgroundColor: colors.paper,
-    borderColor: colors.rule,
     color: colors.ink3,
+  },
+  bezelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  inputFlex: {
+    flex: 1,
+  },
+  eyeBtn: {
+    paddingHorizontal: gap.g3,
+    justifyContent: 'center',
+    alignSelf: 'stretch',
   },
   mono: {
     fontFamily: fonts.mono,

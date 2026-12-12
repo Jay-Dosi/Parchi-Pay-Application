@@ -288,19 +288,12 @@ export function SlipScreen() {
           </View>
           <View style={[styles.actionRow, styles.mt2]}>
             <Button
-              title={adict.sharePdfA5}
+              title={settings.uiLang === 'hi' ? 'PDF शेयर करें' : 'Share PDF'}
               variant="secondary"
               size="sm"
               disabled={shareBusy}
               icon={<PrintIcon size={16} color={colors.ink} />}
-              onPress={() => void handleSharePdf('a5')}
-            />
-            <Button
-              title={adict.sharePdf58}
-              variant="secondary"
-              size="sm"
-              disabled={shareBusy}
-              onPress={() => void handleSharePdf('thermal58')}
+              onPress={() => void handleSharePdf(settings.slipSize)}
             />
             <Button
               title={adict.systemPrint}

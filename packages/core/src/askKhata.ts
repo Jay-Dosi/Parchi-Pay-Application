@@ -5,6 +5,7 @@ import { normaliseText } from './voice/normalise.js';
 
 export type KhataQueryIntent =
   | 'TODAY_COUNT'
+  | 'FARMER_COUNT'
   | 'FARMER_BALANCE'
   | 'PENDING_PAYMENTS'
   | 'TODAY_CASH_GIVEN'
@@ -31,6 +32,11 @@ export function parseKhataQuery(rawQuery: string, farmers: Farmer[]): ParsedKhat
       clarificationHi: 'कृपया अपना सवाल पूछें (जैसे: "आज कितनी पर्ची बनी?")।',
       clarificationEn: 'Please ask a question (e.g. "How many slips today?").',
     };
+  }
+
+  // 0. Farmer count
+  if (/(kitne kisan|kitne kisaan|total kisan|kisan kitne|kaun kaun kisan|how many farmer|कितने किसान|कुल किसान|कौन कौन किसान|खाते में किसान)/.test(q)) {
+    return { intent: 'FARMER_COUNT' };
   }
 
   // 1. Today vs yesterday comparison

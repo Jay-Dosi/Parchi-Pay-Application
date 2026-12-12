@@ -120,5 +120,19 @@ export async function buildAllChunks(db: DbAdapter, today: string): Promise<RagC
     });
   }
 
+  // Always add a meta-summary chunk so the index is never empty.
+  // Gemini uses this to answer state questions even on a fresh account.
+  const metaText =
+    farmers.length === 0
+      ? 'Khata is empty: no farmers registered yet, no settlements recorded, no pending payouts.'
+      : `Khata overview: ${farmers.length} farmers registered, ${slipRows.length} recent confirmed settlements, ${pendingRows.length} slips with pending payouts.`;
+  chunks.push({
+    id: 'meta_summary',
+    chunkType: 'daily_summary',
+    refId: 'meta',
+    text: metaText,
+    metadata: {},
+  });
+
   return chunks;
 }

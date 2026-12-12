@@ -1,9 +1,13 @@
-import { PLACEHOLDER_CONFIG_RE } from '../config';
+import { getConfiguredRagApiKey, PLACEHOLDER_CONFIG_RE } from '../config';
 
 const EMBEDDING_MODELS: Array<{ name: string; dim: number }> = [
+  { name: 'gemini-embedding-2', dim: 3072 },
   { name: 'text-embedding-004', dim: 768 },
   { name: 'embedding-001', dim: 768 },
 ];
+
+/** Dimension of the preferred (highest-quality) embedding model. */
+export const PREFERRED_EMBEDDING_DIM = EMBEDDING_MODELS[0]!.dim;
 
 /** Tracks whether we've already warned about a persistent embed failure this session */
 let embedUnavailableWarned = false;
@@ -18,10 +22,13 @@ let workingModelIdx = 0;
 
 export async function embedText(
   text: string,
-  apiKey: string,
+  apiKey?: string,
   taskType: 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY' = 'RETRIEVAL_DOCUMENT',
 ): Promise<number[] | null> {
-  if (!apiKey || PLACEHOLDER_CONFIG_RE.test(apiKey)) return null;
+  const resolvedKey = apiKey ?? getConfiguredRagApiKey();
+  if (!resolvedKey || PLACEHOLDER_CONFIG_RE.test(resolvedKey)) return null;
+  // shadow with resolved key for the rest of the function
+  apiKey = resolvedKey;
 
   for (let i = workingModelIdx; i < EMBEDDING_MODELS.length; i++) {
     const model = EMBEDDING_MODELS[i]!;

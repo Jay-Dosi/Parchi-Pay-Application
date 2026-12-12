@@ -6,6 +6,7 @@ export const EN_DICT: Dict = {
     khata: { hi: 'Farmers & Ledger', en: 'Khata' },
     dar: { hi: 'Rate Card', en: 'Dar' },
     hisaab: { hi: 'Reports & Settings', en: 'Hisaab' },
+    verify: { hi: 'Verify Slip', en: 'Verify' },
   },
   common: {
     save: 'Save',

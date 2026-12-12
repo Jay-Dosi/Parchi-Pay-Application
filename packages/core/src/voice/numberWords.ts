@@ -147,12 +147,18 @@ export interface FractionWordEntry {
 }
 
 export const FRACTION_WORDS: FractionWordEntry[] = [
-  { delta: 1.5, kind: 'standalone', latin: ['dedh'], devanagari: ['डेढ़', 'डेढ'] },
-  { delta: 2.5, kind: 'standalone', latin: ['dhai'], devanagari: ['ढाई'] },
-  { delta: 0.5, kind: 'standalone', latin: ['aadha', 'aadhi'], devanagari: ['आधा', 'आधी'] },
-  { delta: 0.25, kind: 'prefix_add', latin: ['sava'], devanagari: ['सवा'] },
-  { delta: 0.5, kind: 'prefix_add', latin: ['saade'], devanagari: ['साढ़े', 'साढे', 'साडे'] },
-  { delta: -0.25, kind: 'prefix_sub', latin: ['paune'], devanagari: ['पौने'] },
+  // डेढ़ = 1.5 (standalone)
+  { delta: 1.5, kind: 'standalone', latin: ['dedh', 'deddh'], devanagari: ['डेढ़', 'डेढ', 'डेड'] },
+  // ढाई = 2.5 (standalone)
+  { delta: 2.5, kind: 'standalone', latin: ['dhai', 'dhaai', 'dhaayi'], devanagari: ['ढाई', 'ढाइ', 'ढाय'] },
+  // आधा = 0.5 (standalone, "half")
+  { delta: 0.5, kind: 'standalone', latin: ['aadha', 'aadhi', 'adha', 'adhi'], devanagari: ['आधा', 'आधी', 'अधा'] },
+  // सवा = X + 0.25 (prefix, "one quarter more")
+  { delta: 0.25, kind: 'prefix_add', latin: ['sava', 'sawa', 'savaa'], devanagari: ['सवा', 'सवाँ'] },
+  // साढ़े = X + 0.5 (prefix, "one half more")
+  { delta: 0.5, kind: 'prefix_add', latin: ['saade', 'saadhe', 'sadhe', 'saada'], devanagari: ['साढ़े', 'साढे', 'साडे', 'साढ़ा'] },
+  // पौने = X − 0.25 (prefix, "one quarter less than X")
+  { delta: -0.25, kind: 'prefix_sub', latin: ['paune', 'paun', 'pauna', 'poun'], devanagari: ['पौने', 'पौन', 'पौना', 'पावने'] },
 ];
 
 export const CONFUSABLE_PAIRS: Array<[string, string]> = [

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   ExpoSpeechRecognitionModule,
@@ -11,16 +11,20 @@ import { speakPrompt } from '../voice/readback';
 import { Banner } from './Banner';
 import { Button } from './Button';
 import { Field } from './Field';
-import { MicIcon } from './Icons';
 import { Panel } from './Panel';
 
-const SAMPLE_QUESTIONS = [
+const SAMPLE_QUESTIONS_HI = [
+  'आज कितनी परची बनी?',
+  'किसकी payment pending है?',
+  'आज कुल कितना cash दिया?',
+  'सबसे ज़्यादा बकी किसकी है?',
+];
+
+const SAMPLE_QUESTIONS_EN = [
   'Aaj kitni parchi bani?',
   'Kiski payment pending hai?',
   'Aaj total kitna cash diya?',
-  'Is hafte kitni settlement hui?',
   'Sabse zyada baki kiska hai?',
-  'Mohan ka balance kya hai?',
 ];
 
 export function AskKhataCard({
@@ -36,6 +40,10 @@ export function AskKhataCard({
   const [listening, setListening] = useState(false);
   const [result, setResult] = useState<KhataQaResult | null>(null);
   const listeningRef = useRef(false);
+
+  useEffect(() => {
+    void api.rebuildKhataIndex().catch(() => {});
+  }, []);
 
   async function runQuestion(qText: string) {
     const q = qText.trim();
@@ -105,17 +113,6 @@ export function AskKhataCard({
       titleEn={isHi ? 'AI + डेटाबेस से सटीक जवाब' : 'AI-powered Khata Q&A + voice read-out'}
     >
       <View style={styles.inputRow}>
-        <Pressable
-          onPress={() => void startVoice()}
-          style={[styles.micBtn, listening && styles.micBtnActive]}
-          accessibilityLabel={listening ? 'Stop listening' : 'Ask by voice'}
-        >
-          {listening ? (
-            <Text style={[textStyles.labelEn, styles.micStopText]}>STOP</Text>
-          ) : (
-            <MicIcon size={18} color={colors.ink} />
-          )}
-        </Pressable>
         <Field
           containerStyle={styles.flex}
           value={question}
@@ -125,14 +122,25 @@ export function AskKhataCard({
               ? isHi ? 'सुन रहा है...' : 'Listening...'
               : isHi ? 'उदा. "Aaj kitni parchi bani?" या "Mohan ka kitna baaki hai?"' : 'Ask about slips, pending payouts, or a farmer'
           }
+          onSubmitEditing={() => { if (question.trim()) void runQuestion(question); }}
         />
-        <Button
-          title={busy ? '...' : isHi ? 'पूछें' : 'Ask'}
-          variant="primary"
-          size="sm"
-          disabled={busy || !question.trim()}
-          onPress={() => void runQuestion(question)}
-        />
+        <Pressable
+          onPress={() => {
+            if (listening) {
+              void startVoice();
+            } else if (question.trim()) {
+              void runQuestion(question);
+            } else {
+              void startVoice();
+            }
+          }}
+          style={[styles.micBtn, listening && styles.micBtnActive, busy && styles.micBtnBusy]}
+          accessibilityLabel={listening ? 'Stop listening' : question.trim() ? (isHi ? 'पूछें' : 'Ask') : (isHi ? 'आवाज़ से पूछें' : 'Ask by voice')}
+        >
+          <Text style={[textStyles.labelEn, styles.micIcon, listening && styles.micIconActive]}>
+            {busy ? '…' : listening ? '⏹' : question.trim() ? '→' : '🎤'}
+          </Text>
+        </Pressable>
       </View>
 
       {result && (
@@ -149,7 +157,7 @@ export function AskKhataCard({
       )}
 
       <View style={styles.chips}>
-        {SAMPLE_QUESTIONS.map((sq) => (
+        {(isHi ? SAMPLE_QUESTIONS_HI : SAMPLE_QUESTIONS_EN).map((sq) => (
           <Button
             key={sq}
             title={sq}
@@ -161,12 +169,6 @@ export function AskKhataCard({
             }}
           />
         ))}
-        <Button
-          title={isHi ? 'खाता अपडेट करें' : 'Refresh Index'}
-          variant="ghost"
-          size="sm"
-          onPress={() => void api.rebuildKhataIndex()}
-        />
       </View>
     </Panel>
   );
@@ -182,19 +184,28 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   micBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.warnSoft,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: colors.paper,
+    borderWidth: 1,
+    borderColor: colors.rule,
     alignItems: 'center',
     justifyContent: 'center',
   },
   micBtnActive: {
-    backgroundColor: colors.mark,
+    backgroundColor: colors.stamp,
+    borderColor: colors.stampHover,
   },
-  micStopText: {
-    color: colors.paper,
-    fontSize: 10,
+  micBtnBusy: {
+    opacity: 0.6,
+  },
+  micIcon: {
+    fontSize: 18,
+    color: colors.ink,
+  },
+  micIconActive: {
+    color: colors.sheet,
   },
   chips: {
     flexDirection: 'row',

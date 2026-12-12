@@ -7,8 +7,11 @@ export type AajStackParamList = {
 
 export type HisaabStackParamList = {
   HisaabMain: undefined;
-  Verify: { slip?: string; slipNo?: string; code?: string } | undefined;
   SelfTest: undefined;
+};
+
+export type VerifyStackParamList = {
+  VerifyMain: { slip?: string; slipNo?: string; code?: string } | undefined;
 };
 
 export type RootTabParamList = {
@@ -16,4 +19,5 @@ export type RootTabParamList = {
   KhataTab: { farmerId?: string } | undefined;
   DarTab: undefined;
   HisaabTab: NavigatorScreenParams<HisaabStackParamList>;
+  VerifyTab: NavigatorScreenParams<VerifyStackParamList>;
 };

@@ -69,7 +69,7 @@ const styles = StyleSheet.create({
   bottomItem: {
     flex: 1,
     alignItems: 'center',
-    borderTopWidth: 2,
+    borderTopWidth: 3,
     borderTopColor: 'transparent',
     paddingTop: gap.g1,
     paddingBottom: gap.g1,
@@ -78,6 +78,7 @@ const styles = StyleSheet.create({
   },
   bottomActive: {
     borderTopColor: colors.stamp,
+    backgroundColor: colors.stampSoft,
   },
   railItem: {
     width: '100%',
@@ -111,7 +112,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.sansBold,
     fontSize: 12,
     lineHeight: 16,
-    color: colors.ink2,
+    color: colors.ink3,
   },
   railLabels: {
     flex: 1,
