@@ -1,0 +1,140 @@
+import { getConfiguredGeminiApiKey } from '../config';
+import type { DbAdapter } from '../db';
+import { type RagChunk } from './chunker';
+import { cosineSimilarity, embedText, keywordScore, recencyWeight } from './embeddings';
+
+export interface RetrievedChunk {
+  chunk: RagChunk;
+  score: number;
+  semanticScore: number;
+  keywordScore: number;
+}
+
+interface StoredRow {
+  id: string;
+  chunk_type: string;
+  ref_id: string;
+  chunk_text: string;
+  embedding: string | null;
+  metadata_json: string;
+  embedded_at: string | null;
+}
+
+/** Upsert chunks into rag_index, embedding new/changed ones via Gemini API */
+export async function indexChunks(db: DbAdapter, chunks: RagChunk[]): Promise<void> {
+  const apiKey = getConfiguredGeminiApiKey() ?? '';
+  const now = new Date().toISOString();
+
+  const existing = await db.all<{ id: string; chunk_text: string; embedded_at: string | null }>(
+    'SELECT id, chunk_text, embedded_at FROM rag_index',
+  );
+  const existingMap = new Map(existing.map((r) => [r.id, r]));
+
+  let embeddedCount = 0;
+  let embedFailed = false;
+  for (const chunk of chunks) {
+    const prev = existingMap.get(chunk.id);
+    const textChanged = !prev || prev.chunk_text !== chunk.text;
+    const needsEmbed = !embedFailed && (textChanged || !prev?.embedded_at);
+
+    let embeddingJson: string | null = null;
+    let embeddedAt: string | null = prev?.embedded_at ?? null;
+
+    if (needsEmbed) {
+      const vec = await embedText(chunk.text, apiKey, 'RETRIEVAL_DOCUMENT');
+      if (vec) {
+        embeddingJson = JSON.stringify(vec);
+        embeddedAt = now;
+        embeddedCount++;
+      } else {
+        embedFailed = true;
+      }
+    }
+
+    const metaJson = JSON.stringify(chunk.metadata);
+    if (prev) {
+      await db.run(
+        `UPDATE rag_index SET
+           chunk_text = ?,
+           embedding = COALESCE(?, embedding),
+           metadata_json = ?,
+           embedded_at = COALESCE(?, embedded_at)
+         WHERE id = ?`,
+        [chunk.text, embeddingJson, metaJson, embeddedAt, chunk.id],
+      );
+    } else {
+      await db.run(
+        'INSERT INTO rag_index (id, chunk_type, ref_id, chunk_text, embedding, metadata_json, created_at, embedded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [chunk.id, chunk.chunkType, chunk.refId, chunk.text, embeddingJson, metaJson, now, embeddedAt],
+      );
+    }
+  }
+
+  console.info('[RAG] Index updated', { total: chunks.length, newlyEmbedded: embeddedCount });
+}
+
+/** Retrieve top-K chunks most relevant to the question */
+export async function retrieveChunks(
+  db: DbAdapter,
+  question: string,
+  today: string,
+  topK = 5,
+): Promise<RetrievedChunk[]> {
+  try {
+    const apiKey = getConfiguredGeminiApiKey() ?? '';
+
+    const rows = await db.all<StoredRow>(
+      'SELECT id, chunk_type, ref_id, chunk_text, embedding, metadata_json, embedded_at FROM rag_index ORDER BY created_at DESC LIMIT 300',
+    );
+    if (rows.length === 0) return [];
+
+    // Embed the query (null if offline/unconfigured — falls back to keyword scoring)
+    const queryEmbedding = await embedText(question, apiKey, 'RETRIEVAL_QUERY');
+
+    const scored: RetrievedChunk[] = rows.map((row) => {
+      const metadata = JSON.parse(row.metadata_json) as RagChunk['metadata'];
+      const chunk: RagChunk = {
+        id: row.id,
+        chunkType: row.chunk_type as RagChunk['chunkType'],
+        refId: row.ref_id,
+        text: row.chunk_text,
+        metadata,
+      };
+
+      let semScore = 0;
+      if (queryEmbedding && row.embedding) {
+        try {
+          const docEmb = JSON.parse(row.embedding) as number[];
+          semScore = cosineSimilarity(queryEmbedding, docEmb);
+        } catch {
+          semScore = 0;
+        }
+      }
+
+      const kwScore = keywordScore(question, row.chunk_text);
+      const rWeight = recencyWeight(metadata.date, today);
+
+      // Reranking: semantic-first when embeddings available, keyword+recency otherwise
+      const score = queryEmbedding
+        ? 0.60 * semScore + 0.25 * kwScore + 0.15 * rWeight
+        : 0.50 * kwScore + 0.50 * rWeight;
+
+      return { chunk, score, semanticScore: semScore, keywordScore: kwScore };
+    });
+
+    scored.sort((a, b) => b.score - a.score);
+    const top = scored.slice(0, topK);
+
+    console.info('[RAG] Retrieved', {
+      question: question.slice(0, 60),
+      total: rows.length,
+      hasEmbeddings: queryEmbedding !== null,
+      top: top.map((r) => ({ id: r.chunk.id, score: r.score.toFixed(3) })),
+    });
+
+    return top;
+  } catch (err) {
+    console.warn('[RAG] retrieveChunks error', { err: err instanceof Error ? err.message : String(err) });
+    return [];
+  }
+}
