@@ -639,6 +639,11 @@ export function AajScreen() {
       console.info('[STT→Gemini] Skipped', { trigger, reason: 'gemini_not_configured' });
       return;
     }
+    if (androidSettings.aiAutoParseOnStt === false) {
+      console.info('[STT→Gemini] Skipped', { trigger, reason: 'auto_parse_disabled' });
+      setAiStatusNote(adict.aiAutoParseOffStatus);
+      return;
+    }
     if (trimmed === lastGeminiMatchedTextRef.current) {
       console.info('[STT→Gemini] Skipped', { trigger, reason: 'duplicate_transcript' });
       return;
@@ -722,6 +727,26 @@ export function AajScreen() {
       if (localParsed.cashAdvancesPaise.length > 0) {
         setManualCashPaise(localParsed.cashAdvancesPaise[0]!.value);
         localFields.push('cash');
+      }
+      if (Object.keys(localParsed.deductions).length > 0) {
+        setManualDeductions((prev) => {
+          const next = { ...prev };
+          for (const [k, d] of Object.entries(localParsed.deductions)) {
+            next[k] = {
+              ...(d.enabled !== undefined
+                ? { enabled: d.enabled }
+                : !d.removed && d.rate !== undefined
+                  ? { enabled: true }
+                  : {}),
+              ...(d.basis ? { basis: d.basis } : {}),
+              ...(d.rate !== undefined ? { rate: d.rate } : {}),
+              ...(d.removed ? { removed: true } : {}),
+              source: d.source,
+            };
+          }
+          return next;
+        });
+        localFields.push('deductions');
       }
       console.info('[STT→Gemini] Local fallback applied', { fields: localFields });
       setAiStatusNote(localFields.length > 0 ? '' : '');
