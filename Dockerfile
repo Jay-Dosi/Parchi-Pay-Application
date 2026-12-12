@@ -81,6 +81,7 @@ COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/core/package.json packages/core/tsconfig.json ./packages/core/
 COPY packages/core/src ./packages/core/src
 COPY apps/mobile/package.json ./apps/mobile/
+COPY apps/server/package.json ./apps/server/
 
 RUN npm ci --no-audit --no-fund
 
