@@ -43,6 +43,10 @@ import { ListeningWave } from '../../components/ListeningWave';
 import { Panel } from '../../components/Panel';
 import { PaymentClockCard } from '../../components/PaymentClockCard';
 import { RuledRow } from '../../components/RuledTable';
+import {
+  getConfiguredAiBackendUrl,
+  getConfiguredGeminiApiKey,
+} from '../../data/config';
 import { api, ApiError, type PaymentClockSnapshot, type TodaySettlementSummary } from '../../data/api';
 import type { AssistSuggestion } from '../../data/assist';
 import {
@@ -599,7 +603,17 @@ export function AajScreen() {
 
   async function runGeminiFirstOnStt(transcript: string) {
     const trimmed = transcript.trim();
-    if (!trimmed || !llmConfigured || androidSettings.aiAutoParseOnStt === false) return;
+    if (!trimmed) return;
+    if (!llmConfigured || androidSettings.aiAutoParseOnStt === false) {
+      console.log('[AI] Skipping Gemini on STT', {
+        llmConfigured,
+        aiAssistEnabled: androidSettings.aiAssistEnabled,
+        aiAutoParseOnStt: androidSettings.aiAutoParseOnStt,
+        hasDirectKey: Boolean(getConfiguredGeminiApiKey()),
+        hasBackendUrl: Boolean(getConfiguredAiBackendUrl()),
+      });
+      return;
+    }
     if (trimmed === lastGeminiMatchedTextRef.current) return;
     lastGeminiMatchedTextRef.current = trimmed;
     const seq = ++sttAiSeqRef.current;
