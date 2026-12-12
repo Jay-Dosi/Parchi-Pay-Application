@@ -157,6 +157,7 @@ export function AajScreen() {
     patchSettings,
     patchAndroidSettings,
     onFarmerCreated,
+    onCommodityAdded,
     onSettlementConfirmed,
     setSupersedesTarget,
     showToast,
@@ -259,8 +260,10 @@ export function AajScreen() {
   const [newFarmerPhone, setNewFarmerPhone] = useState('');
   const [newFarmerVpa, setNewFarmerVpa] = useState('');
 
+  // New commodity consent state
+  const [pendingNewCommodity, setPendingNewCommodity] = useState<string | null>(null);
+
   // Gemini-first / AI assist state
-  const [aiConfirmNotice, setAiConfirmNotice] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState('');
   const [aiStatusNote, setAiStatusNote] = useState('');
@@ -452,6 +455,11 @@ export function AajScreen() {
   function clearPriorAiOverrides() {
     const curSources = sourcesRef.current;
     const nextSources = { ...curSources };
+    console.info('[STT→Gemini] Clearing prior AI overrides — local parser will fill parchi', {
+      currentAiFields: Object.entries(curSources)
+        .filter(([, v]) => v === 'ai')
+        .map(([k]) => k),
+    });
     let clearedBagOwner = false;
     if (curSources.farmer === 'ai') {
       setManualFarmerId(undefined);
@@ -497,6 +505,20 @@ export function AajScreen() {
     const clearAi = Boolean(opts.clearPriorAiOnly);
     const curSources = sourcesRef.current;
     const nextSources = { ...curSources };
+    console.info('[STT→Gemini] Applying suggestion', {
+      clearPriorAiOnly: clearAi,
+      farmerId: suggestion.farmerId,
+      farmerName: suggestion.farmerName,
+      village: suggestion.village,
+      commodity: suggestion.commodity,
+      quintals: suggestion.quintals,
+      kilos: suggestion.kilos,
+      bags: suggestion.bags,
+      bhavRupees: suggestion.bhavRupees,
+      cashAdvanceRupees: suggestion.cashAdvanceRupees,
+      removeCash: suggestion.removeCash,
+      deductions: suggestion.deductions?.length ?? 0,
+    });
 
     const validFarmerId =
       suggestion.farmerId && farmers.some((f) => f.id === suggestion.farmerId)
@@ -505,6 +527,9 @@ export function AajScreen() {
     if (validFarmerId) {
       setManualFarmerId(validFarmerId);
       nextSources.farmer = 'ai';
+      console.info('[STT→Gemini] Field set: farmer', { farmerId: validFarmerId });
+    } else if (suggestion.farmerId) {
+      console.warn('[STT→Gemini] Field skipped: farmer', { reason: 'id_not_in_list', farmerId: suggestion.farmerId, farmerName: suggestion.farmerName });
     } else if (clearAi && curSources.farmer === 'ai') {
       setManualFarmerId(undefined);
       delete nextSources.farmer;
@@ -517,6 +542,10 @@ export function AajScreen() {
     if (validCommodity) {
       setManualCommodity(validCommodity);
       nextSources.commodity = 'ai';
+      console.info('[STT→Gemini] Field set: commodity', { commodity: validCommodity });
+    } else if (suggestion.commodity) {
+      console.warn('[STT→Gemini] Field skipped: commodity', { reason: 'key_not_in_list', commodity: suggestion.commodity });
+      setPendingNewCommodity(suggestion.commodity);
     } else if (clearAi && curSources.commodity === 'ai') {
       setManualCommodity(undefined);
       delete nextSources.commodity;
@@ -530,6 +559,7 @@ export function AajScreen() {
     if (aiGrams > 0) {
       setManualGrams(aiGrams);
       nextSources.weight = 'ai';
+      console.info('[STT→Gemini] Field set: weight', { grams: aiGrams, quintals: suggestion.quintals, kilos: suggestion.kilos });
     } else if (clearAi && curSources.weight === 'ai') {
       setManualGrams(undefined);
       delete nextSources.weight;
@@ -537,11 +567,13 @@ export function AajScreen() {
 
     if (suggestion.bags !== undefined) {
       setManualBags(suggestion.bags);
+      console.info('[STT→Gemini] Field set: bags', { bags: suggestion.bags });
     }
 
     if (suggestion.bhavRupees !== undefined && suggestion.bhavRupees > 0) {
       setManualBhavPaise(Math.round(suggestion.bhavRupees * 100));
       nextSources.bhav = 'ai';
+      console.info('[STT→Gemini] Field set: bhav', { bhavRupees: suggestion.bhavRupees });
     } else if (clearAi && curSources.bhav === 'ai') {
       setManualBhavPaise(undefined);
       delete nextSources.bhav;
@@ -550,9 +582,11 @@ export function AajScreen() {
     if (suggestion.removeCash) {
       setManualCashPaise(0);
       nextSources.cash = 'ai';
+      console.info('[STT→Gemini] Field set: cash', { action: 'remove' });
     } else if (suggestion.cashAdvanceRupees !== undefined) {
       setManualCashPaise(Math.round(suggestion.cashAdvanceRupees * 100));
       nextSources.cash = 'ai';
+      console.info('[STT→Gemini] Field set: cash', { cashAdvanceRupees: suggestion.cashAdvanceRupees });
     } else if (clearAi && curSources.cash === 'ai') {
       setManualCashPaise(undefined);
       delete nextSources.cash;
@@ -597,33 +631,105 @@ export function AajScreen() {
     });
   }
 
-  async function runGeminiFirstOnStt(transcript: string) {
+  async function runGeminiFirstOnStt(transcript: string, trigger = 'stt') {
     const trimmed = transcript.trim();
-    if (!trimmed || !llmConfigured || androidSettings.aiAutoParseOnStt === false) return;
-    if (trimmed === lastGeminiMatchedTextRef.current) return;
+    if (!trimmed) return;
+
+    if (!llmConfigured) {
+      console.info('[STT→Gemini] Skipped', { trigger, reason: 'gemini_not_configured' });
+      return;
+    }
+    if (trimmed === lastGeminiMatchedTextRef.current) {
+      console.info('[STT→Gemini] Skipped', { trigger, reason: 'duplicate_transcript' });
+      return;
+    }
+
     lastGeminiMatchedTextRef.current = trimmed;
     const seq = ++sttAiSeqRef.current;
+
+    console.info('[STT→Gemini] Calling Gemini', {
+      trigger,
+      seq,
+      textPreview: trimmed.slice(0, 120),
+      isFollowUp: micIsFollowUpRef.current,
+    });
 
     setAiBusy(true);
     setAiError('');
     setAiStatusNote(adict.aiMatchingGemini);
     try {
-      const res = await api.assistParse(trimmed);
-      if (seq !== sttAiSeqRef.current) return;
+      const currentValues = micIsFollowUpRef.current
+        ? {
+            bhavRupees: manualBhavPaise !== undefined ? manualBhavPaise / 100 : undefined,
+            quintals: manualGrams !== undefined ? manualGrams / 100_000 : undefined,
+            kilos: manualGrams !== undefined ? (manualGrams % 100_000) / 1_000 : undefined,
+            bags: manualBags,
+            cashAdvanceRupees: manualCashPaise !== undefined ? manualCashPaise / 100 : undefined,
+            commodity: manualCommodity,
+            farmerName: manualFarmerId
+              ? farmers.find((f) => f.id === manualFarmerId)?.nameEn
+              : undefined,
+          }
+        : undefined;
+      const res = await api.assistParse(trimmed, currentValues);
+      if (seq !== sttAiSeqRef.current) {
+        console.info('[STT→Gemini] Result discarded (outdated seq)', { seq });
+        return;
+      }
+      console.info('[STT→Gemini] Gemini success — applying to parchi', {
+        seq,
+        model: res.model,
+        suggestion: res.suggestion,
+      });
       setAiSuggestion(res.suggestion);
-      setAiConfirmNotice(false);
       applyAiSchemaSuggestion(res.suggestion, {
         clearPriorAiOnly: !micIsFollowUpRef.current,
       });
       setAiStatusNote(adict.aiGeminiApplied);
-    } catch {
+    } catch (err) {
       if (seq !== sttAiSeqRef.current) return;
+      console.warn('[STT→Gemini] Gemini failed — falling back to local parser', {
+        seq,
+        trigger,
+        error: err instanceof Error ? err.message : String(err),
+      });
       if (!micIsFollowUpRef.current) {
         clearPriorAiOverrides();
       }
       setAiSuggestion(null);
-      setAiStatusNote('');
-      setAiError(adict.aiOfflineFallback);
+      const localParsed = parseDeal(trimmed, parseCtx);
+      const localFields: string[] = [];
+      if (localParsed.farmer?.matchedFarmerId) {
+        setManualFarmerId(localParsed.farmer.matchedFarmerId);
+        localFields.push('farmer');
+      }
+      if (localParsed.commodity?.value) {
+        setManualCommodity(localParsed.commodity.value);
+        localFields.push('commodity');
+      }
+      if (localParsed.weightGrams?.value) {
+        setManualGrams(localParsed.weightGrams.value);
+        localFields.push('weight');
+      }
+      if (localParsed.bhavPaisePerQuintal?.value) {
+        setManualBhavPaise(localParsed.bhavPaisePerQuintal.value);
+        localFields.push('bhav');
+      }
+      if (localParsed.bags?.value) {
+        setManualBags(localParsed.bags.value);
+        localFields.push('bags');
+      }
+      if (localParsed.cashAdvancesPaise.length > 0) {
+        setManualCashPaise(localParsed.cashAdvancesPaise[0]!.value);
+        localFields.push('cash');
+      }
+      console.info('[STT→Gemini] Local fallback applied', { fields: localFields });
+      setAiStatusNote(localFields.length > 0 ? '' : '');
+      setAiError(
+        localFields.length > 0
+          ? `${adict.aiOfflineFallback} (${localFields.length} fields parsed locally)`
+          : adict.aiOfflineFallback,
+      );
     } finally {
       if (seq === sttAiSeqRef.current) {
         setAiBusy(false);
@@ -747,9 +853,10 @@ export function AajScreen() {
     try {
       const text = await stopAndTranscribeIndic();
       if (text) {
+        console.info('[AI4Bharat] Transcript ready', { text: text.slice(0, 120) });
         applyVoiceTranscript(text);
         setMicStatusNote(adict.indicFallbackUsed);
-        void runGeminiFirstOnStt(rawTextRef.current);
+        void runGeminiFirstOnStt(rawTextRef.current, 'ai4bharat');
         promptMissingFollowUp(rawTextRef.current.trim());
       } else {
         setMicErrorNote(adict.micNoSpeechNote);
@@ -772,7 +879,8 @@ export function AajScreen() {
       sessionTranscriptRef.current = transcript;
       applyVoiceTranscript(transcript);
       if (isFinal && transcript.trim()) {
-        void runGeminiFirstOnStt(rawTextRef.current);
+        console.info('[VoiceRecognition] Final transcript received', { text: transcript.slice(0, 120) });
+        void runGeminiFirstOnStt(rawTextRef.current, 'stt_final');
       }
     },
     onLevelChange: (lvl) => {
@@ -789,7 +897,8 @@ export function AajScreen() {
       setMicLevel(0);
       const finalText = rawTextRef.current.trim();
       if (finalText) {
-        void runGeminiFirstOnStt(finalText);
+        console.info('[VoiceRecognition] STT session ended', { text: finalText.slice(0, 120) });
+        void runGeminiFirstOnStt(finalText, 'stt_end');
       }
       promptMissingFollowUp(finalText);
     },
@@ -1278,7 +1387,6 @@ export function AajScreen() {
     setAiError('');
     setAiStatusNote('');
     setAiSuggestion(null);
-    setAiConfirmNotice(false);
     setAdditionalRecipients([]);
     setDefaultRecipientChannel('upi');
     setDefaultRecipientDestination(undefined);
@@ -1317,6 +1425,7 @@ export function AajScreen() {
     lastGeminiMatchedTextRef.current = '';
     setAiError('');
     setAiStatusNote('');
+    console.info('[VoiceRecognition] New mic session started', { seq: sttAiSeqRef.current });
     if (!followUpPendingRef.current) {
       clearPriorAiOverrides();
       setAiSuggestion(null);
@@ -1561,25 +1670,84 @@ export function AajScreen() {
     setNewFarmerVpa('');
   }
 
+  async function handleConfirmNewCommodity() {
+    const name = pendingNewCommodity;
+    if (!name) return;
+    const key = name.toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '');
+    if (!key) return;
+    const commodity = { key, labelEn: name, labelHi: name };
+    try {
+      await api.addCommodity(commodity);
+      onCommodityAdded({ ...commodity, aliases: [] });
+      setManualCommodity(key);
+      setSources((s) => ({ ...s, commodity: 'manual' }));
+      console.info('[NewCommodity] Added and selected', { key, name });
+    } catch (err) {
+      console.warn('[NewCommodity] Failed to save', { err });
+      showToast(settings.uiLang === 'hi' ? 'फसल जोड़ने में त्रुटि' : 'Failed to add crop');
+    }
+    setPendingNewCommodity(null);
+  }
+
   async function handleRunAiAssist() {
     const text = rawText.trim();
-    if (!llmConfigured || !text) return;
+    if (!text) return;
     const seq = ++sttAiSeqRef.current;
     lastGeminiMatchedTextRef.current = text;
+
+    console.info('[STT→Gemini] Manual assist triggered', { textPreview: text.slice(0, 120) });
+
     setAiBusy(true);
     setAiError('');
     setAiStatusNote(adict.aiMatchingGemini);
     try {
-      const res = await api.assistParse(text);
+      const currentValues = {
+        bhavRupees: manualBhavPaise !== undefined ? manualBhavPaise / 100 : undefined,
+        quintals: manualGrams !== undefined ? manualGrams / 100_000 : undefined,
+        kilos: manualGrams !== undefined ? (manualGrams % 100_000) / 1_000 : undefined,
+        bags: manualBags,
+        cashAdvanceRupees: manualCashPaise !== undefined ? manualCashPaise / 100 : undefined,
+        commodity: manualCommodity,
+        farmerName: manualFarmerId
+          ? farmers.find((f) => f.id === manualFarmerId)?.nameEn
+          : undefined,
+      };
+      const res = await api.assistParse(text, currentValues);
       if (seq !== sttAiSeqRef.current) return;
+      console.info('[STT→Gemini] Manual assist success', { model: res.model, suggestion: res.suggestion });
       setAiSuggestion(res.suggestion);
       applyAiSchemaSuggestion(res.suggestion, { clearPriorAiOnly: false });
-      setAiConfirmNotice(false);
       setAiStatusNote(adict.aiGeminiApplied);
-    } catch {
+    } catch (err) {
       if (seq !== sttAiSeqRef.current) return;
+      console.warn('[STT→Gemini] Manual assist failed — running local parser', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      const localParsed = parseDeal(text, parseCtx);
+      const localFields: string[] = [];
+      if (localParsed.farmer?.matchedFarmerId) {
+        setManualFarmerId(localParsed.farmer.matchedFarmerId);
+        localFields.push('farmer');
+      }
+      if (localParsed.commodity?.value) {
+        setManualCommodity(localParsed.commodity.value);
+        localFields.push('commodity');
+      }
+      if (localParsed.weightGrams?.value) {
+        setManualGrams(localParsed.weightGrams.value);
+        localFields.push('weight');
+      }
+      if (localParsed.bhavPaisePerQuintal?.value) {
+        setManualBhavPaise(localParsed.bhavPaisePerQuintal.value);
+        localFields.push('bhav');
+      }
+      console.info('[STT→Gemini] Manual fallback applied', { fields: localFields });
       setAiStatusNote('');
-      setAiError(dict.aaj.aiUnavailable);
+      setAiError(
+        localFields.length > 0
+          ? `${dict.aaj.aiUnavailable} (${localFields.length} fields parsed offline)`
+          : dict.aaj.aiUnavailable,
+      );
     } finally {
       if (seq === sttAiSeqRef.current) {
         setAiBusy(false);
@@ -1694,8 +1862,8 @@ export function AajScreen() {
           ? 'छोड़ते ही रुक जाएगा…'
           : 'Release to finish…'
         : settings.uiLang === 'hi'
-          ? 'सुन रहा हूँ · टैप करें (5s ऑटो-स्टॉप)'
-          : 'Listening · Tap to stop (5s silence)'
+          ? 'सुन रहा हूँ · टैप करें (8s ऑटो-स्टॉप)'
+          : 'Listening · Tap to stop (8s silence)'
       : settings.uiLang === 'hi'
         ? 'बोलें · होल्ड / टैप'
         : 'Hold or Tap to Speak';
@@ -1783,8 +1951,8 @@ export function AajScreen() {
                       ? '· छोड़ते ही रुक जाएगा'
                       : '· Release to stop'
                     : settings.uiLang === 'hi'
-                      ? '· टैप कर रोकें (5s)'
-                      : '· Tap to stop (5s)'}
+                      ? '· टैप कर रोकें (8s)'
+                      : '· Tap to stop (8s)'}
                 </Text>
               </Text>
             </View>
@@ -1924,23 +2092,13 @@ export function AajScreen() {
       titleEn={settings.uiLang === 'hi' ? 'LIVE TRANSCRIPT · EDIT' : 'Voice & Text Input'}
       style={styles.compactCard}
       right={
-        !llmConfigured ? (
-          <Button
-            title={adict.aiKeyNotSet}
-            variant="ghost"
-            size="sm"
-            disabled
-            onPress={() => {}}
-          />
-        ) : (
-          <Button
-            title={dict.aaj.aiAsk}
-            variant="secondary"
-            size="sm"
-            disabled={!rawText.trim() || aiConfirmNotice}
-            onPress={() => setAiConfirmNotice(true)}
-          />
-        )
+        <Button
+          title={dict.aaj.aiAsk}
+          variant="secondary"
+          size="sm"
+          disabled={!rawText.trim() || aiBusy}
+          onPress={() => void handleRunAiAssist()}
+        />
       }
     >
       <View style={styles.transcriptStack}>
@@ -1990,38 +2148,45 @@ export function AajScreen() {
                   : 'Add correction (e.g. bhav 4700)'
               }
             />
-            <Button
-              title={settings.uiLang === 'hi' ? 'जोड़ें' : 'Turn +'}
-              variant="secondary"
-              size="sm"
-              disabled={!turnInput.trim()}
-              onPress={handleAppendTurn}
-            />
+            {turnInput.trim() ? (
+              <Button
+                title={settings.uiLang === 'hi' ? 'जोड़ें' : 'Add'}
+                variant="secondary"
+                size="sm"
+                onPress={handleAppendTurn}
+              />
+            ) : (
+              <Button
+                title={
+                  listening
+                    ? settings.uiLang === 'hi' ? 'रोकें' : 'Stop'
+                    : indicBusy
+                      ? '…'
+                      : settings.uiLang === 'hi' ? 'बोलें' : 'Speak'
+                }
+                variant={listening ? 'primary' : 'secondary'}
+                size="sm"
+                disabled={indicBusy && !listening}
+                icon={
+                  listening ? undefined : (
+                    <MicIcon size={15} color={colors.ink} />
+                  )
+                }
+                onPress={() => {
+                  if (listening) {
+                    stopNativeRecognition();
+                    setListening(false);
+                    setMicOwner(null);
+                  } else {
+                    followUpPendingRef.current = true;
+                    void beginMicCapture();
+                  }
+                }}
+              />
+            )}
           </View>
         )}
 
-        {llmConfigured && aiConfirmNotice && (
-          <Banner variant="warn" style={styles.noteBox}>
-            <View style={styles.noteActionWrap}>
-              <Text style={textStyles.small}>{dict.aaj.aiNotice}</Text>
-              <View style={styles.rowGap}>
-                <Button
-                  title={aiBusy ? '…' : dict.common.send}
-                  variant="primary"
-                  size="sm"
-                  disabled={aiBusy}
-                  onPress={() => void handleRunAiAssist()}
-                />
-                <Button
-                  title={dict.common.cancel}
-                  variant="ghost"
-                  size="sm"
-                  onPress={() => setAiConfirmNotice(false)}
-                />
-              </View>
-            </View>
-          </Banner>
-        )}
 
         {aiError ? (
           <Text style={[textStyles.labelEn, styles.noteLine]}>{aiError}</Text>
@@ -2067,6 +2232,28 @@ export function AajScreen() {
                     onPress={() => {
                       setManualBhavPaise(Math.round(aiSuggestion.bhavRupees! * 100));
                       setSources((s) => ({ ...s, bhav: 'ai' }));
+                    }}
+                  />
+                )}
+                {aiSuggestion.cashAdvanceRupees != null && (
+                  <Button
+                    title={`Nagad: ₹${aiSuggestion.cashAdvanceRupees} [${dict.aaj.srcAi}]`}
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => {
+                      setManualCashPaise(Math.round(aiSuggestion.cashAdvanceRupees! * 100));
+                      setSources((s) => ({ ...s, cash: 'ai' }));
+                    }}
+                  />
+                )}
+                {aiSuggestion.removeCash && (
+                  <Button
+                    title={`-Nagad [${dict.aaj.srcAi}]`}
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => {
+                      setManualCashPaise(0);
+                      setSources((s) => ({ ...s, cash: 'ai' }));
                     }}
                   />
                 )}
@@ -2227,6 +2414,32 @@ export function AajScreen() {
             onPress={() => void handleCreateInlineFarmer()}
           />
         </View>
+      )}
+
+      {pendingNewCommodity && (
+        <Banner variant="warn" style={styles.noteBox}>
+          <View style={{ gap: 8 }}>
+            <Text style={textStyles.body}>
+              {settings.uiLang === 'hi'
+                ? `"${pendingNewCommodity}" — यह फसल सूची में नहीं है। जोड़ें?`
+                : `"${pendingNewCommodity}" is not in your crop list. Add it?`}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Button
+                title={settings.uiLang === 'hi' ? 'हाँ, जोड़ें' : 'Add crop'}
+                variant="primary"
+                size="sm"
+                onPress={() => void handleConfirmNewCommodity()}
+              />
+              <Button
+                title={settings.uiLang === 'hi' ? 'नहीं' : 'Dismiss'}
+                variant="ghost"
+                size="sm"
+                onPress={() => setPendingNewCommodity(null)}
+              />
+            </View>
+          </View>
+        </Banner>
       )}
 
       <ReviewTable

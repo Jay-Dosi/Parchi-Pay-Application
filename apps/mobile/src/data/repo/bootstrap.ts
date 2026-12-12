@@ -1,7 +1,7 @@
 import { DEFAULT_COMMODITIES, type CommodityDef, type Farmer, type RateCard, type Settlement, type Settings } from '@parchi/core';
 import { getIstDate, isLlmConfigured } from '../config';
 import type { DbAdapter } from '../db';
-import { getActiveRateCard, getSettings, listFarmers } from '../services/store';
+import { getActiveRateCard, getSettings, listCustomCommodities, listFarmers } from '../services/store';
 
 export interface TodaySettlementSummary {
   id: string;
@@ -39,7 +39,7 @@ export async function getBootstrap(
   const today = getIstDate();
   const settings = await getSettings(db);
   const rateCard = await getActiveRateCard(db, today);
-  const farmers = await listFarmers(db);
+  const [farmers, customCommodities] = await Promise.all([listFarmers(db), listCustomCommodities(db)]);
 
   const todayRows = await db.all<{ json: string; status: 'confirmed' | 'void' }>(
     'SELECT json, status FROM settlements WHERE mandi_date = ? ORDER BY created_at DESC LIMIT 50',
@@ -103,7 +103,10 @@ export async function getBootstrap(
     settings,
     rateCard,
     farmers,
-    commodities: DEFAULT_COMMODITIES,
+    commodities: [
+      ...DEFAULT_COMMODITIES,
+      ...customCommodities.filter((c) => !DEFAULT_COMMODITIES.some((d) => d.key === c.key)),
+    ],
     todaySettlements,
     bhavAverages,
     llm: {

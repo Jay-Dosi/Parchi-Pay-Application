@@ -1,5 +1,6 @@
 import {
   DEFAULT_COMMODITIES,
+  type AssistCurrentValues,
   type DeductionOverrideInput,
   type Farmer,
   type GuardOverrideRecord,
@@ -13,12 +14,12 @@ import {
 import { runLlmAssistParse, type AssistSuggestion } from './assist';
 import { exportBackup, exportEncryptedBackup, restoreBackup, restoreEncryptedBackup, type BackupPayload } from './backup';
 import {
-  DEFAULT_GEMINI_MODEL,
   DEFAULT_LLM_TIMEOUT_MS,
   getConfiguredAiBackendUrl,
   getConfiguredGeminiApiKey,
   getIstDate,
   isLlmConfigured,
+  resolveGeminiModel,
   type AndroidSettings,
 } from './config';
 import type { DbAdapter } from './db';
@@ -58,10 +59,12 @@ import {
   getJurisdictionConfig,
   getPakkiRecord,
   getSettlementById,
+  insertCustomCommodity,
   listFarmers,
   type AuditLogRow,
   type PakkiRecordRow,
 } from './services/store';
+import { syncAll, type SyncResult } from './sync';
 import { voidSettlement } from './services/void';
 
 export { ApiError };
@@ -77,6 +80,7 @@ export type {
   PaymentClockSnapshot,
   SignInInput,
   SignUpInput,
+  SyncResult,
   TodaySettlementSummary,
   TraderAccount,
   VerifySlipResult,
@@ -135,13 +139,10 @@ async function resolveLlmConfig(db: DbAdapter) {
   const backendUrl = getConfiguredAiBackendUrl();
   const apiKey = getConfiguredGeminiApiKey();
   return {
-    llmAssistEnabled: androidSettings.aiAssistEnabled,
+    llmAssistEnabled: true,
     apiKey,
     backendUrl,
-    llmModel:
-      androidSettings.aiModel && !androidSettings.aiModel.startsWith('claude')
-        ? androidSettings.aiModel
-        : DEFAULT_GEMINI_MODEL,
+    llmModel: resolveGeminiModel(androidSettings.aiModel),
     llmTimeoutMs: DEFAULT_LLM_TIMEOUT_MS,
   };
 }
@@ -187,6 +188,9 @@ export const api = {
 
   updateFarmer: async (id: string, body: Partial<Farmer>): Promise<Farmer> =>
     updateFarmer(await requireDb(), id, body),
+
+  addCommodity: async (commodity: { key: string; labelHi: string; labelEn: string }): Promise<void> =>
+    insertCustomCommodity(await requireDb(), commodity),
 
   getFarmerLedger: async (id: string, from?: string, to?: string): Promise<FarmerLedgerResponse> =>
     getFarmerLedger(await requireDb(), id, from, to),
@@ -310,6 +314,7 @@ export const api = {
 
   assistParse: async (
     text: string,
+    currentValues?: AssistCurrentValues,
   ): Promise<{ suggestion: AssistSuggestion; provider: 'gemini'; model: string }> => {
     const db = await requireDb();
     const [llmCfg, farmers, rateCard] = await Promise.all([
@@ -321,6 +326,7 @@ export const api = {
       farmers,
       commodities: DEFAULT_COMMODITIES,
       rateCard,
+      currentValues,
     });
     if (!res.ok) {
       if (res.code === 'key_not_set') {
@@ -329,6 +335,14 @@ export const api = {
       throw new ApiError(502, 'unavailable', 'AI assist unavailable');
     }
     return { suggestion: res.suggestion, provider: res.provider, model: res.model };
+  },
+
+  syncToCloud: async (): Promise<SyncResult> => {
+    const authDb = await requireAuthDb();
+    const session = await getAuthSession(authDb);
+    if (!session) throw new ApiError(401, 'not_authenticated', 'Sign in to sync');
+    const db = await requireDb(session.id);
+    return syncAll(db, session.id);
   },
 
   getBackup: async (): Promise<BackupPayload> => exportBackup(await requireDb()),

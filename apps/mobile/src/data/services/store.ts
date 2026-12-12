@@ -3,6 +3,7 @@ import {
   type BankBeneficiaryDetails,
   type CashPaymentReceipt,
   type ChunkExtendedMeta,
+  type CommodityDef,
   type DetailedPaymentStatus,
   type ExtendedPayoutChannel,
   type Farmer,
@@ -276,4 +277,32 @@ export async function getSettlementById(db: DbExecutor, id: string): Promise<Set
     }),
   };
   return settlement;
+}
+
+export async function listCustomCommodities(db: DbExecutor): Promise<CommodityDef[]> {
+  const rows = await db.all<{ key: string; label_hi: string; label_en: string; aliases: string }>(
+    'SELECT key, label_hi, label_en, aliases FROM custom_commodities ORDER BY label_en',
+  );
+  return rows.map((r) => ({
+    key: r.key,
+    labelHi: r.label_hi,
+    labelEn: r.label_en,
+    aliases: JSON.parse(r.aliases) as string[],
+  }));
+}
+
+export async function insertCustomCommodity(
+  db: DbExecutor,
+  commodity: { key: string; labelHi: string; labelEn: string; aliases?: string[] },
+): Promise<void> {
+  await db.run(
+    'INSERT OR IGNORE INTO custom_commodities (key, label_hi, label_en, aliases, created_at) VALUES (?, ?, ?, ?, ?)',
+    [
+      commodity.key,
+      commodity.labelHi,
+      commodity.labelEn,
+      JSON.stringify(commodity.aliases ?? []),
+      new Date().toISOString(),
+    ],
+  );
 }

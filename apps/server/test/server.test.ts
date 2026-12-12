@@ -39,6 +39,7 @@ describe('Parchi AI Backend Server (Gemini 3.5 Flash-Lite)', () => {
   });
 
   it('calls Gemini 3.5 Flash-Lite using pre-configured server key and returns validated schemas', async () => {
+    const geminiLogs = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     let capturedUrl = '';
     let capturedHeaders: Record<string, string> = {};
     let capturedBody = '';
@@ -113,6 +114,24 @@ describe('Parchi AI Backend Server (Gemini 3.5 Flash-Lite)', () => {
       { key: 'dharmakanta', action: 'set', basis: 'flat', rate: 100 },
       { key: 'tulai', action: 'remove' },
     ]);
+    expect(geminiLogs).toHaveBeenCalledWith('[Gemini] API call', {
+      model: 'gemini-3.5-flash-lite',
+    });
+    expect(geminiLogs).toHaveBeenCalledWith(
+      '[Gemini] Schema filled',
+      expect.objectContaining({
+        model: 'gemini-3.5-flash-lite',
+        suggestion: expect.objectContaining({
+          farmerName: 'रामलाल पाटीदार',
+          commodity: 'soyabean',
+          quintals: 42,
+        }),
+      }),
+    );
+    const loggedOutput = JSON.stringify(geminiLogs.mock.calls);
+    expect(loggedOutput).not.toContain('9826011111');
+    expect(loggedOutput).not.toContain('ramlal@upi');
+    expect(loggedOutput).not.toContain('AIzaBackendOnlyKey');
 
     expect(capturedUrl).toBe(
       'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',

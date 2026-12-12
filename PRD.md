@@ -233,10 +233,10 @@ Priority: **P0** must ship, **P1** should ship, **P2** if time remains. "Web sou
 
 ### 6.8 Optional AI assist (the only network-dependent feature besides the mic fallback)
 
-- Settings section **AI assist**: toggle, API key field (masked, stored with `expo-secure-store`), model field (default `claude-haiku-5-5`, editable), timeout 4000 ms.
-- Not configured (toggle off, key empty, or a placeholder-looking key matching `/placeholder|your[-_ ]?key|xxxx|changeme/i`): the control in Aaj is **disabled** and labelled **"AI assist: key not set"**. Nothing else changes.
-- Configured: tapping **Ask AI assist** first shows the notice (`aiNotice`: "This text will be sent externally"). On confirm, port `assist.ts`: POST `https://api.anthropic.com/v1/messages` with the same system prompt, `temperature: 0`, `max_tokens: 400`, validated with the same schema (use `zod`). Suggestions appear as **AI se (check karo)** and are never auto-applied; each needs a tap. Money is always recomputed by the engine. Any failure shows *"AI assist uplabdh nahi"* and keeps the local parse.
-- Never log the key or the request body.
+- Settings section **AI assist**: enable toggle, automatic matching after speech toggle, configured Gemini connection, editable Gemini model (default `gemini-3.5-flash-lite`), and 4000 ms timeout. The API key is supplied through the app build or optional AI backend, not entered in the phone UI.
+- Gemini is not called when AI assist is off, automatic matching is off, or no Gemini connection is configured; the local parser continues to work and the UI explains the blocking setting.
+- After final speech transcription, the app may send redacted transcript text to the Gemini `generateContent` API directly or through `/api/assist-parse`. The validated suggestion fills the parchi draft; the operator reviews it and confirms the settlement. Money is always recomputed by the engine.
+- Never log the API key or raw transcript/request body. Structured validated schema results may be logged for troubleshooting.
 
 ### 6.9 Self-test screen
 
@@ -272,7 +272,7 @@ profile: 'demo'   upiSplit: 'greedy'
 upiCapPaise: 10_000_000 (₹1,00,000)   dailyUpiCapPaise: 20_000_000 (₹2,00,000)
 ```
 
-Stored under key `'app'` in `settings`. Android-only additions live under separate keys (`android`): `offlineMic: true`, `appLock: false`, `aiAssistEnabled: false`, `aiModel: 'claude-haiku-5-5'`, `thermalBluetooth: false`.
+Stored under key `'app'` in `settings`. Android-only additions live under separate keys (`android`): `offlineMic: false`, `appLock: false`, `aiAssistEnabled: true`, `aiAutoParseOnStt: true`, `aiModel: 'gemini-3.5-flash-lite'`, `thermalBluetooth: false`.
 
 ### 7.2 Farmers (`SEED_FARMERS`, 11 records, exact ids)
 

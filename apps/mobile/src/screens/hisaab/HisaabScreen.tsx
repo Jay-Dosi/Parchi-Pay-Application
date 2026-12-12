@@ -26,9 +26,7 @@ import { Panel } from '../../components/Panel';
 import { RuledHeader, RuledRow } from '../../components/RuledTable';
 import { api, type AuditLogRow, type DayReportPayload } from '../../data/api';
 import {
-  DEFAULT_GEMINI_MODEL,
-  getConfiguredAiBackendUrl,
-  getConfiguredGeminiApiKey,
+  resolveGeminiModel,
   type AndroidSettings,
 } from '../../data/config';
 import { getAndroidDict, getDict } from '../../i18n';
@@ -71,7 +69,10 @@ export function HisaabScreen() {
   const [report, setReport] = useState<DayReportPayload | null>(null);
   const [utterances, setUtterances] = useState<Array<{ id: string; at: string; text: string }>>([]);
   const [settingsDraft, setSettingsDraft] = useState<Settings>(settings);
-  const [androidDraft, setAndroidDraft] = useState<AndroidSettings>(androidSettings);
+  const [androidDraft, setAndroidDraft] = useState<AndroidSettings>(() => ({
+    ...androidSettings,
+    aiModel: resolveGeminiModel(androidSettings.aiModel),
+  }));
   const [busyMsg, setBusyMsg] = useState('');
   const [backupPassphrase, setBackupPassphrase] = useState('');
   const [jurisdiction, setJurisdiction] = useState<JurisdictionConfig>(() =>
@@ -84,7 +85,6 @@ export function HisaabScreen() {
   const [indicStatus, setIndicStatus] = useState<IndicModelStatus | null>(null);
   const [downloadingIndic, setDownloadingIndic] = useState(false);
   const [downloadProgressPct, setDownloadProgressPct] = useState(0);
-  const [aiSectionOpen, setAiSectionOpen] = useState(false);
   const [logsSectionOpen, setLogsSectionOpen] = useState(false);
 
   useEffect(() => {
@@ -92,7 +92,10 @@ export function HisaabScreen() {
   }, [settings]);
 
   useEffect(() => {
-    setAndroidDraft(androidSettings);
+    setAndroidDraft({
+      ...androidSettings,
+      aiModel: resolveGeminiModel(androidSettings.aiModel),
+    });
   }, [androidSettings]);
 
   useEffect(() => {
@@ -153,8 +156,13 @@ export function HisaabScreen() {
   async function handleSaveSettings() {
     setBusyMsg(dict.hisaab.saving);
     try {
+      const savedAndroidDraft = {
+        ...androidDraft,
+        aiModel: resolveGeminiModel(androidDraft.aiModel),
+      };
       await patchSettings(settingsDraft);
-      await patchAndroidSettings(androidDraft);
+      await patchAndroidSettings(savedAndroidDraft);
+      setAndroidDraft(savedAndroidDraft);
       setBusyMsg(dict.hisaab.settingsSaved);
       showToast(dict.hisaab.settingsSaved);
     } finally {
@@ -618,66 +626,6 @@ export function HisaabScreen() {
             />
           </View>
 
-          {/* Optional AI assist section (collapsible to keep Settings clean) */}
-          <View style={styles.aiSection}>
-            <View style={styles.switchRow}>
-              <Text style={textStyles.bodyBold}>{adict.aiSettingsTitle}</Text>
-              <Button
-                title={
-                  aiSectionOpen
-                    ? settings.uiLang === 'hi'
-                      ? 'छुपाएँ'
-                      : 'Hide'
-                    : settings.uiLang === 'hi'
-                      ? 'खोलें'
-                      : 'Configure'
-                }
-                variant="secondary"
-                size="sm"
-                onPress={() => setAiSectionOpen((v) => !v)}
-              />
-            </View>
-            {aiSectionOpen ? (
-              <>
-                <View style={styles.switchRow}>
-                  <Text style={textStyles.body}>{adict.aiToggleLabel}</Text>
-                  <Switch
-                    value={androidDraft.aiAssistEnabled}
-                    onValueChange={(v) => setAndroidDraft({ ...androidDraft, aiAssistEnabled: v })}
-                    trackColor={{ false: colors.rule, true: colors.stampRule }}
-                    thumbColor={androidDraft.aiAssistEnabled ? colors.stamp : colors.ink3}
-                  />
-                </View>
-
-                <View style={styles.switchRow}>
-                  <Text style={[textStyles.body, styles.flex1]}>{adict.aiAutoParseLabel}</Text>
-                  <Switch
-                    value={androidDraft.aiAutoParseOnStt ?? true}
-                    onValueChange={(v) => setAndroidDraft({ ...androidDraft, aiAutoParseOnStt: v })}
-                    trackColor={{ false: colors.rule, true: colors.stampRule }}
-                    thumbColor={(androidDraft.aiAutoParseOnStt ?? true) ? colors.stamp : colors.ink3}
-                  />
-                </View>
-
-                <View style={styles.toggleGroup}>
-                  <Text style={textStyles.labelHi}>{adict.aiBackendUrlLabel}</Text>
-                  <Text style={textStyles.mono}>
-                    {getConfiguredAiBackendUrl() ||
-                      (getConfiguredGeminiApiKey() ? adict.aiDirectGeminiReady : adict.aiBackendNotSet)}
-                  </Text>
-                </View>
-
-                <Field
-                  label={adict.aiModelLabel}
-                  value={androidDraft.aiModel}
-                  onChangeText={(v) => setAndroidDraft({ ...androidDraft, aiModel: v })}
-                  placeholder={DEFAULT_GEMINI_MODEL}
-                  autoCapitalize="none"
-                />
-                <Text style={[textStyles.small, styles.muted]}>{adict.aiGeminiPrivacyNote}</Text>
-              </>
-            ) : null}
-          </View>
         </View>
       </Panel>
 
@@ -951,6 +899,20 @@ const styles = StyleSheet.create({
     borderColor: colors.rule,
     borderRadius: radius.base,
     gap: gap.g2,
+  },
+  aiStatusBox: {
+    gap: gap.g1,
+    padding: gap.g3,
+    backgroundColor: colors.sheet,
+    borderWidth: 1,
+    borderColor: colors.rule,
+    borderRadius: radius.base,
+  },
+  aiReadyText: {
+    color: colors.ok,
+  },
+  aiNeedsSetupText: {
+    color: colors.warn,
   },
   mb2: {
     marginBottom: gap.g2,

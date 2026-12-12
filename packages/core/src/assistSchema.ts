@@ -43,10 +43,21 @@ export interface AssistSuggestion {
   unresolvedCharges?: AssistUnresolvedCharge[];
 }
 
+export interface AssistCurrentValues {
+  bhavRupees?: number;
+  quintals?: number;
+  kilos?: number;
+  bags?: number;
+  cashAdvanceRupees?: number;
+  commodity?: string;
+  farmerName?: string;
+}
+
 export interface AssistParseContext {
   farmers?: Farmer[];
   commodities?: CommodityDef[];
   rateCard?: RateCard;
+  currentValues?: AssistCurrentValues;
 }
 
 const DAR_HINT_MAP = new Map<string, string>(
@@ -70,6 +81,18 @@ function buildCompactFarmerDirectory(farmers: Farmer[] = []): string {
     .join('\n');
 }
 
+function buildCurrentValuesSection(cv: AssistCurrentValues): string {
+  const lines: string[] = ['CURRENT PARCHI VALUES (already filled — use for relative instructions):'];
+  if (cv.farmerName !== undefined) lines.push(`  farmerName: ${cv.farmerName}`);
+  if (cv.commodity !== undefined) lines.push(`  commodity: ${cv.commodity}`);
+  if (cv.bhavRupees !== undefined) lines.push(`  bhavRupees: ${cv.bhavRupees}`);
+  if (cv.quintals !== undefined) lines.push(`  quintals: ${cv.quintals}`);
+  if (cv.kilos !== undefined) lines.push(`  kilos: ${cv.kilos}`);
+  if (cv.bags !== undefined) lines.push(`  bags: ${cv.bags}`);
+  if (cv.cashAdvanceRupees !== undefined) lines.push(`  cashAdvanceRupees: ${cv.cashAdvanceRupees}`);
+  return lines.join('\n');
+}
+
 export function buildSchemaSystemPrompt(context: AssistParseContext = {}): string {
   const commodities = context.commodities?.length ? context.commodities : DEFAULT_COMMODITIES;
   const rateCard = context.rateCard ?? DEFAULT_INDORE_RATE_CARD;
@@ -87,6 +110,10 @@ export function buildSchemaSystemPrompt(context: AssistParseContext = {}): strin
     .join('\n');
 
   const farmerLines = buildCompactFarmerDirectory(context.farmers);
+
+  const currentValuesSection = context.currentValues
+    ? `\n${buildCurrentValuesSection(context.currentValues)}\n`
+    : '';
 
   return `You extract structured Indian agricultural mandi grain settlement schemas from a Hindi/Hinglish STT transcript.
 Return ONLY valid raw JSON matching this TypeScript contract (no markdown fences, no commentary, no monetary totals):
@@ -121,7 +148,7 @@ ${darHeadLines}
 
 REGISTERED FARMERS (id|nameEn|nameHi|village):
 ${farmerLines}
-
+${currentValuesSection}
 STRICT RULES:
 1. Main schemas:
    - Kisaan: Only set "farmerId" from the list above when BOTH name matches cleanly and (if duplicate names exist in different villages) the village in the transcript matches. If multiple farmers share the name and no village is given, OMIT "farmerId" and set "farmerName" only. NEVER force-match similar but distinct personal names (e.g. Rajesh != Ramesh, Rohan != Mohan).
@@ -139,7 +166,17 @@ STRICT RULES:
      * per_bag_weight / flat_weight -> rate in GRAMS (e.g. 600g -> 600, 1 kilo -> 1000)
    - "bhada" / "kiraya" / freight goes in "unresolvedCharges" with label "bhada".
    - If the transcript says "pichhla <amount> baaki", set "previousBalanceRupees".
-3. Never guess or fabricate missing fields. Omit any schema not present in the transcript.`;
+3. Relative / incremental correction instructions — resolve using CURRENT PARCHI VALUES above:
+   - Increase instructions: "bhada do" / "badha do" / "upar karo" / "zyada karo" / "plus X" / "X aur badha do"
+     -> Add X to the current value and emit the new absolute value.
+     e.g. currentBhav=4500, transcript says "bhav mein 200 badha do" -> emit "bhavRupees": 4700
+   - Decrease instructions: "ghata do" / "kam karo" / "neeche karo" / "minus X" / "X kam karo" / "X ghata do"
+     -> Subtract X from the current value and emit the new absolute value.
+     e.g. currentBhav=4500, transcript says "bhav 100 ghata do" -> emit "bhavRupees": 4400
+   - Apply same logic for quintals, kilos, bags, cashAdvanceRupees.
+   - If no current value exists for the field being adjusted, treat as an absolute set.
+   - Never emit a negative value; floor at 0.
+4. Never guess or fabricate missing fields. Omit any schema not present in the transcript.`;
 }
 
 function resolveCommodityKey(raw: string | undefined, commodities: CommodityDef[]): string | undefined {

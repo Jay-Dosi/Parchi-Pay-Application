@@ -14,6 +14,8 @@ const SAMPLE_QUESTIONS = [
   'Kiski payment pending hai?',
   'Aaj total kitna cash diya?',
   'Is hafte kitni settlement hui?',
+  'Sabse zyada baki kiska hai?',
+  'Mohan ka balance kya hai?',
 ];
 
 export function AskKhataCard({
@@ -52,7 +54,7 @@ export function AskKhataCard({
   return (
     <Panel
       titleHi={isHi ? 'खाता पूछें (Ask Your Khata)' : 'Ask Your Khata'}
-      titleEn={isHi ? 'डेटाबेस से सीधा सटीक जवाब — कोई अनुमान नहीं' : 'Deterministic Khata Q&A + voice read-out'}
+      titleEn={isHi ? 'AI + डेटाबेस से सटीक जवाब' : 'AI-powered Khata Q&A + voice read-out'}
     >
       <View style={styles.inputRow}>
         <Field
@@ -75,6 +77,11 @@ export function AskKhataCard({
           <Text style={result.needsClarification ? textStyles.warnText : textStyles.okText}>
             {isHi ? result.answerHi : result.answerEn}
           </Text>
+          {result.source === 'gemini' && (
+            <Text style={[textStyles.small, styles.sourceTag]}>
+              {isHi ? '-- AI' : '-- AI'}
+            </Text>
+          )}
         </Banner>
       )}
 
@@ -113,5 +120,10 @@ const styles = StyleSheet.create({
   },
   mt2: {
     marginTop: gap.g2,
+  },
+  sourceTag: {
+    marginTop: 4,
+    color: colors.ink3,
+    fontSize: 11,
   },
 });

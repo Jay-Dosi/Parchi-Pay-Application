@@ -109,12 +109,23 @@ export async function runLlmAssistParse(
   const sanitisedText = redactPiiForAi(text);
   const compactContext = buildCompactContext(context);
 
+  console.info('[Gemini] Input', {
+    model,
+    rawLength: text.length,
+    redactedText: sanitisedText.slice(0, 200),
+    farmers: compactContext.farmers?.length ?? 0,
+    commodities: compactContext.commodities?.length ?? 0,
+    rateCardHeads: compactContext.rateCard?.heads?.length ?? 0,
+  });
+
   const controller = new AbortController();
   const timeoutMs = cfg.llmTimeoutMs || DEFAULT_LLM_TIMEOUT_MS;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     if (backendUrl) {
+      const startedAt = Date.now();
+      console.info('[Gemini] API call', { model, route: 'backend' });
       const resp = await fetch(`${backendUrl}/api/assist-parse`, {
         method: 'POST',
         headers: {
@@ -129,9 +140,23 @@ export async function runLlmAssistParse(
       });
 
       if (resp.status === 503) {
+        console.info('[Gemini] API result', {
+          model,
+          route: 'backend',
+          status: resp.status,
+          durationMs: Date.now() - startedAt,
+          ok: false,
+        });
         return { ok: false, code: 'key_not_set' };
       }
       if (!resp.ok) {
+        console.info('[Gemini] API result', {
+          model,
+          route: 'backend',
+          status: resp.status,
+          durationMs: Date.now() - startedAt,
+          ok: false,
+        });
         return { ok: false, code: 'unavailable' };
       }
 
@@ -142,12 +167,29 @@ export async function runLlmAssistParse(
       };
       const parsed = AssistSuggestionSchema.safeParse(body.suggestion);
       if (!parsed.success) {
+        console.info('[Gemini] API result', {
+          model,
+          route: 'backend',
+          status: resp.status,
+          durationMs: Date.now() - startedAt,
+          ok: false,
+          error: 'invalid_schema',
+        });
         return { ok: false, code: 'unavailable' };
       }
 
+      const suggestion = sanitizeAssistSuggestion(parsed.data, context);
+      console.info('[Gemini] Schema filled', {
+        model: body.model?.trim() || model,
+        route: 'backend',
+        status: resp.status,
+        durationMs: Date.now() - startedAt,
+        ok: true,
+        suggestion,
+      });
       return {
         ok: true,
-        suggestion: sanitizeAssistSuggestion(parsed.data, context),
+        suggestion,
         provider: 'gemini',
         model: body.model?.trim() || model,
       };
@@ -156,6 +198,8 @@ export async function runLlmAssistParse(
     // Standalone direct Gemini API call using pre-configured EXPO_PUBLIC_GEMINI_API_KEY
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     const systemPrompt = buildSchemaSystemPrompt(compactContext);
+    const startedAt = Date.now();
+    console.info('[Gemini] API call', { model, route: 'direct' });
     const resp = await fetch(endpoint, {
       method: 'POST',
       headers: {
@@ -182,6 +226,13 @@ export async function runLlmAssistParse(
     });
 
     if (!resp.ok) {
+      console.info('[Gemini] API result', {
+        model,
+        route: 'direct',
+        status: resp.status,
+        durationMs: Date.now() - startedAt,
+        ok: false,
+      });
       return { ok: false, code: 'unavailable' };
     }
 
@@ -197,22 +248,56 @@ export async function runLlmAssistParse(
       .join('')
       .trim();
 
+    console.info('[Gemini] Raw response', {
+      route: 'direct',
+      durationMs: Date.now() - startedAt,
+      rawText: (rawText ?? '').slice(0, 500),
+    });
+
     const sanitized = parseAndSanitizeAssistJson(rawText, context);
     if (!sanitized) {
+      console.info('[Gemini] API result', {
+        model,
+        route: 'direct',
+        status: resp.status,
+        durationMs: Date.now() - startedAt,
+        ok: false,
+        error: 'invalid_schema_json',
+      });
       return { ok: false, code: 'unavailable' };
     }
     const parsed = AssistSuggestionSchema.safeParse(sanitized);
     if (!parsed.success) {
+      console.info('[Gemini] API result', {
+        model,
+        route: 'direct',
+        status: resp.status,
+        durationMs: Date.now() - startedAt,
+        ok: false,
+        error: 'invalid_schema',
+      });
       return { ok: false, code: 'unavailable' };
     }
 
+    console.info('[Gemini] Schema filled', {
+      model,
+      route: 'direct',
+      status: resp.status,
+      durationMs: Date.now() - startedAt,
+      ok: true,
+      suggestion: parsed.data,
+    });
     return {
       ok: true,
       suggestion: parsed.data,
       provider: 'gemini',
       model,
     };
-  } catch {
+  } catch (err) {
+    console.info('[Gemini] API result', {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Gemini request failed',
+    });
     return { ok: false, code: 'unavailable' };
   } finally {
     clearTimeout(timer);

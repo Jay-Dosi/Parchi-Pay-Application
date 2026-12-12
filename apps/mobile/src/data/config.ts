@@ -1,5 +1,12 @@
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
+export function resolveGeminiModel(model?: string): string {
+  const trimmed = (model ?? '').trim();
+  return !trimmed || trimmed.toLowerCase().startsWith('claude')
+    ? DEFAULT_GEMINI_MODEL
+    : trimmed;
+}
+
 export interface AndroidSettings {
   offlineMic: boolean;
   appLock: boolean;
@@ -44,11 +51,10 @@ export function getConfiguredAiBackendUrl(): string {
 }
 
 export function isLlmConfigured(cfg: {
-  llmAssistEnabled: boolean;
+  llmAssistEnabled?: boolean;
   apiKey?: string;
   backendUrl?: string;
 }): boolean {
-  if (!cfg.llmAssistEnabled) return false;
   const url = (cfg.backendUrl ?? '').trim();
   if (url && !PLACEHOLDER_CONFIG_RE.test(url)) return true;
   const key = (cfg.apiKey ?? '').trim();

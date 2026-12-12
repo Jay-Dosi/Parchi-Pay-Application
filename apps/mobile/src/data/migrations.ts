@@ -145,6 +145,14 @@ export async function runMigrations(db: DbAdapter): Promise<void> {
       cash_receipt_json TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS custom_commodities (
+      key TEXT PRIMARY KEY,
+      label_hi TEXT NOT NULL,
+      label_en TEXT NOT NULL,
+      aliases TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at DESC);
     CREATE INDEX IF NOT EXISTS idx_pakki_slip ON pakki_records(slip_no);
     CREATE INDEX IF NOT EXISTS idx_chunk_meta_settlement ON chunk_meta(settlement_id);

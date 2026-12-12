@@ -98,9 +98,11 @@ export async function callGeminiSchemaMatch(
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const startedAt = Date.now();
 
   try {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    console.info('[Gemini] API call', { model });
     const resp = await fetchFn(endpoint, {
       method: 'POST',
       headers: {
@@ -127,6 +129,12 @@ export async function callGeminiSchemaMatch(
     });
 
     if (!resp.ok) {
+      console.info('[Gemini] API result', {
+        model,
+        status: resp.status,
+        durationMs: Date.now() - startedAt,
+        ok: false,
+      });
       return {
         ok: false,
         statusCode: 502,
@@ -149,6 +157,13 @@ export async function callGeminiSchemaMatch(
 
     const suggestion = parseAndSanitizeAssistJson(rawText, context);
     if (!suggestion) {
+      console.info('[Gemini] API result', {
+        model,
+        status: resp.status,
+        durationMs: Date.now() - startedAt,
+        ok: false,
+        error: 'invalid_schema_json',
+      });
       return {
         ok: false,
         statusCode: 502,
@@ -157,8 +172,21 @@ export async function callGeminiSchemaMatch(
       };
     }
 
+    console.info('[Gemini] Schema filled', {
+      model,
+      status: resp.status,
+      durationMs: Date.now() - startedAt,
+      ok: true,
+      suggestion,
+    });
     return { ok: true, suggestion, provider: 'gemini', model };
   } catch (err) {
+    console.info('[Gemini] API result', {
+      model,
+      durationMs: Date.now() - startedAt,
+      ok: false,
+      error: err instanceof Error ? err.message : 'Gemini request failed',
+    });
     return {
       ok: false,
       statusCode: 502,

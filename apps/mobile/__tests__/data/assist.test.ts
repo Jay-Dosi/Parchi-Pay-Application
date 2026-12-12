@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_COMMODITIES, DEFAULT_INDORE_RATE_CARD } from '@parchi/core';
 import { runLlmAssistParse } from '../../src/data/assist';
-import { DEFAULT_GEMINI_MODEL } from '../../src/data/config';
+import { DEFAULT_GEMINI_MODEL, resolveGeminiModel } from '../../src/data/config';
 import { SEED_FARMERS } from '../../src/data/seed';
 
 const FARMERS = SEED_FARMERS.map((f) => ({ ...f, createdAt: '2026-12-01T00:00:00Z' }));
@@ -14,7 +14,13 @@ describe('Mobile Standalone Gemini & Backend AI Client', () => {
     vi.restoreAllMocks();
   });
 
+  it('uses the Gemini default for legacy Claude model settings', () => {
+    expect(resolveGeminiModel('claude-haiku-5-5')).toBe(DEFAULT_GEMINI_MODEL);
+    expect(resolveGeminiModel(' gemini-2.5-flash ')).toBe('gemini-2.5-flash');
+  });
+
   it('calls Gemini 3.5 Flash-Lite directly on standalone APK mode when apiKey is set in build env', async () => {
+    const geminiLogs = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     let capturedUrl = '';
     let capturedInit: RequestInit | undefined;
 
@@ -108,9 +114,33 @@ describe('Mobile Standalone Gemini & Backend AI Client', () => {
       { key: 'karda', action: 'set', basis: 'percent_of_weight', rate: 1.5 },
       { key: 'tulai', action: 'remove' },
     ]);
+    expect(geminiLogs).toHaveBeenCalledWith('[Gemini] API call', {
+      model: 'gemini-3.5-flash-lite',
+      route: 'direct',
+    });
+    expect(geminiLogs).toHaveBeenCalledWith(
+      '[Gemini] Schema filled',
+      expect.objectContaining({
+        model: 'gemini-3.5-flash-lite',
+        route: 'direct',
+        status: 200,
+        ok: true,
+        suggestion: expect.objectContaining({
+          farmerName: 'रामलाल पाटीदार',
+          commodity: 'soyabean',
+          quintals: 42,
+          bags: 50,
+        }),
+      }),
+    );
+    const loggedOutput = JSON.stringify(geminiLogs.mock.calls);
+    expect(loggedOutput).not.toContain('9826011111');
+    expect(loggedOutput).not.toContain('ramlal@upi');
+    expect(loggedOutput).not.toContain('AIzaStandaloneBuildKey123');
   });
 
   it('calls backend /api/assist-parse directly when backendUrl is configured', async () => {
+    const geminiLogs = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     let capturedUrl = '';
     let capturedHeaders: Record<string, string> = {};
 
@@ -147,6 +177,23 @@ describe('Mobile Standalone Gemini & Backend AI Client', () => {
     expect(res.ok).toBe(true);
     expect(capturedUrl).toBe('https://parchi-api.example.com/api/assist-parse');
     expect(capturedHeaders['x-goog-api-key']).toBeUndefined();
+    expect(geminiLogs).toHaveBeenCalledWith('[Gemini] API call', {
+      model: 'gemini-3.5-flash-lite',
+      route: 'backend',
+    });
+    expect(geminiLogs).toHaveBeenCalledWith(
+      '[Gemini] Schema filled',
+      expect.objectContaining({
+        route: 'backend',
+        status: 200,
+        ok: true,
+        suggestion: expect.objectContaining({
+          commodity: 'gehu',
+          quintals: 10,
+          bhavRupees: 2550,
+        }),
+      }),
+    );
   });
 
   it('rejects hallucinated farmerId or ambiguous names locally', async () => {

@@ -3,6 +3,7 @@ import { AppState, type AppStateStatus } from 'react-native';
 import {
   DEFAULT_COMMODITIES,
   DEFAULT_INDORE_RATE_CARD,
+  type CommodityDef,
   type Farmer,
   type RateCard,
   type Settlement,
@@ -25,6 +26,7 @@ import {
 } from '../data/config';
 import { setDraftAccountScope } from '../data/draft';
 import { DEFAULT_SETTINGS } from '../data/seed';
+import { isSupabaseConfigured, syncAll } from '../data/sync';
 import { runRuntimeGuard, type RuntimeCheckResult } from '../runtimeGuard';
 
 interface AppStateContextValue {
@@ -50,6 +52,7 @@ interface AppStateContextValue {
   setRateCard: (rc: RateCard) => void;
   onFarmerCreated: (f: Farmer) => void;
   onFarmerUpdated: (f: Farmer) => void;
+  onCommodityAdded: (c: CommodityDef) => void;
   onSettlementConfirmed: (s: Settlement) => void;
   onSettlementUpdated: (s: Settlement) => void;
   setSupersedesTarget: (s: Settlement | null) => void;
@@ -102,7 +105,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setAuthAccount(acct);
     setLlmConfigured(
       isLlmConfigured({
-        llmAssistEnabled: a.aiAssistEnabled,
         apiKey: getConfiguredGeminiApiKey(),
         backendUrl: getConfiguredAiBackendUrl(),
       }),
@@ -124,7 +126,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         setAuthAccount(acct);
         setLlmConfigured(
           isLlmConfigured({
-            llmAssistEnabled: a.aiAssistEnabled,
             apiKey: getConfiguredGeminiApiKey(),
             backendUrl: getConfiguredAiBackendUrl(),
           }),
@@ -159,6 +160,25 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     return () => sub.remove();
   }, [androidSettings.appLock]);
 
+  useEffect(() => {
+    if (!ready || !authAccount || !isSupabaseConfigured()) return;
+    let cancelled = false;
+    const doSync = () => {
+      if (cancelled) return;
+      api.syncToCloud().catch((err: unknown) => {
+        console.warn('[Sync] Background sync failed', {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
+    };
+    doSync();
+    const interval = setInterval(doSync, 5 * 60_000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [ready, authAccount]);
+
   const patchSettings = useCallback(async (patch: Partial<Settings>) => {
     setBoot((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
     const saved = await api.saveSettings(patch);
@@ -171,7 +191,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setAndroidSettings(next);
       setLlmConfigured(
         isLlmConfigured({
-          llmAssistEnabled: next.aiAssistEnabled,
           apiKey: getConfiguredGeminiApiKey(),
           backendUrl: getConfiguredAiBackendUrl(),
         }),
@@ -227,6 +246,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const onFarmerCreated = useCallback((f: Farmer) => {
     setBoot((prev) => ({ ...prev, farmers: [...prev.farmers, f] }));
+  }, []);
+
+  const onCommodityAdded = useCallback((c: CommodityDef) => {
+    setBoot((prev) => ({
+      ...prev,
+      commodities: prev.commodities.some((x) => x.key === c.key)
+        ? prev.commodities
+        : [...prev.commodities, c],
+    }));
   }, []);
 
   const onFarmerUpdated = useCallback((f: Farmer) => {
@@ -312,6 +340,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         setRateCard,
         onFarmerCreated,
         onFarmerUpdated,
+        onCommodityAdded,
         onSettlementConfirmed,
         onSettlementUpdated,
         setSupersedesTarget,

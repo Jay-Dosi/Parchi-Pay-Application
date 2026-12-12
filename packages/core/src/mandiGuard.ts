@@ -175,6 +175,13 @@ export function evaluateMandiGuard(input: EvaluateMandiGuardInput): MandiGuardRe
     for (const amb of input.parsed.ambiguities) {
       if (amb.field === 'farmer' && input.farmerId) continue;
       if (amb.field === 'weight' && input.grams && input.grams > 0) continue;
+      // Suppress unresolved-amount noise when both weight and bhav are already resolved
+      // (e.g. Gemini extracted bhavRupees from the number the local parser left unconsumed)
+      if (
+        amb.field === 'unresolved_amount' &&
+        input.grams && input.grams > 0 &&
+        input.bhavPaise && input.bhavPaise > 0
+      ) continue;
       const count = (ambCounts.get(amb.field) ?? 0) + 1;
       ambCounts.set(amb.field, count);
       alerts.push({

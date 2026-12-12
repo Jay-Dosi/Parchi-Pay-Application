@@ -177,7 +177,7 @@ jest.mock('../../src/state/AppStateContext', () => ({
 jest.setTimeout(15000);
 
 describe('Parchi-Pay Component Tests', () => {
-  it('parses TextInput utterance into ReviewTable and disables AI assist when key not set', async () => {
+  it('parses TextInput utterance and explains when AI assist is disabled', async () => {
     const { getByLabelText, getByText, getByTestId, queryByText } = await render(<AajScreen />);
 
     const input = getByLabelText('बोलिए');
@@ -190,7 +190,7 @@ describe('Parchi-Pay Component Tests', () => {
     });
 
     expect(getByText('₹1,90,305')).toBeTruthy();
-    expect(getByText('AI assist: key not set')).toBeTruthy();
+    expect(getByText(getAndroidDict('hi').aiAssistOffLabel)).toBeTruthy();
     expect(queryByText(/मंडी गार्ड जांच|Mandi Guard/)).toBeNull();
 
     const confirmBtn = getByTestId('confirm-slip-btn');
@@ -803,6 +803,60 @@ describe('Parchi-Pay Component Tests', () => {
       mockAppState.llmConfigured = prevLlm;
       mockAppState.androidSettings = prevSettings;
       mockAppState.androidSettings.offlineMic = prevOffline;
+    }
+  });
+
+  it('shows why automatic Gemini parsing was skipped when voice auto-match is disabled', async () => {
+    const previousSettings = mockAppState.androidSettings;
+    const previousLlm = mockAppState.llmConfigured;
+    mockAppState.androidSettings = {
+      ...previousSettings,
+      offlineMic: false,
+      aiAssistEnabled: true,
+      aiAutoParseOnStt: false,
+    } as typeof previousSettings;
+    mockAppState.llmConfigured = true;
+
+    const availSpy = jest.spyOn(ExpoSpeechRecognitionModule, 'isRecognitionAvailable').mockReturnValue(true);
+    const permSpy = jest
+      .spyOn(ExpoSpeechRecognitionModule, 'getPermissionsAsync')
+      .mockResolvedValue({ granted: true, canAskAgain: true } as never);
+    const assistSpy = jest.spyOn(api, 'assistParse');
+    const listeners: Record<string, (ev?: unknown) => void> = {};
+    const eventHookMock = useSpeechRecognitionEvent as jest.Mock;
+    eventHookMock.mockImplementation((name: string, cb: (ev?: unknown) => void) => {
+      listeners[name] = cb;
+    });
+
+    try {
+      const { getByTestId, findByText } = await render(<AajScreen />);
+      const micBtn = getByTestId('mic-hero-btn');
+      await act(async () => {
+        fireEvent(micBtn, 'pressIn');
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await act(async () => {
+        fireEvent(micBtn, 'pressOut');
+      });
+      await act(async () => {
+        listeners['start']?.();
+        listeners['result']?.({
+          results: [{ transcript: 'Ramlal Depalpur ka soyabean 10 quintal bhav 4600' }],
+          isFinal: true,
+        });
+        listeners['end']?.();
+      });
+
+      expect(await findByText(getAndroidDict('hi').aiAutoParseOffStatus)).toBeTruthy();
+      expect(assistSpy).not.toHaveBeenCalled();
+    } finally {
+      eventHookMock.mockReset();
+      availSpy.mockRestore();
+      permSpy.mockRestore();
+      assistSpy.mockRestore();
+      mockAppState.llmConfigured = previousLlm;
+      mockAppState.androidSettings = previousSettings;
     }
   });
 });

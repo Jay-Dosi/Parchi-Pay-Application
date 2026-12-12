@@ -162,7 +162,7 @@ export interface UseNativeSpeechOptions {
   onAudioEnded?: (uri: string) => void;
 }
 
-export const SILENCE_AUTO_STOP_MS = 5_000;
+export const SILENCE_AUTO_STOP_MS = 8_000;
 const IDLE_STOP_MS = SILENCE_AUTO_STOP_MS;
 const VOICE_ACTIVITY_THRESHOLD = 35;
 
