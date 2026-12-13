@@ -63,18 +63,6 @@ export const TranscriptMirror = React.memo(function TranscriptMirror({
             </Text>
           </Text>
 
-          <View style={styles.unparsedRow}>
-            <Text style={textStyles.bodyBold}>{dict.aaj.notUnderstood}: </Text>
-            {parsed.unparsedTokens.length === 0 ? (
-              <Text style={textStyles.small}>—</Text>
-            ) : (
-              parsed.unparsedTokens.map((u, i) => (
-                <View key={`${u.start}_${i}`} style={styles.unparsedChip}>
-                  <Text style={styles.unparsedChipText}>{u.text}</Text>
-                </View>
-              ))
-            )}
-          </View>
         </View>
       )}
     </View>
@@ -123,26 +111,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 21,
     color: colors.ink2,
-  },
-  unparsedRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: gap.g1,
-  },
-  unparsedChip: {
-    borderWidth: 1,
-    borderStyle: 'dotted',
-    borderColor: colors.stamp,
-    backgroundColor: colors.sheet,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: radius.base,
-  },
-  unparsedChipText: {
-    fontFamily: fonts.sans,
-    fontSize: 13,
-    lineHeight: 20,
-    color: colors.stamp,
   },
 });

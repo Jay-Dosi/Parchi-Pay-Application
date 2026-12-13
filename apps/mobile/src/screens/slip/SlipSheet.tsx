@@ -311,7 +311,7 @@ export const SlipSheet = React.forwardRef<React.ComponentRef<typeof View>, SlipS
 
         <Text style={[textStyles.labelEn, styles.mt2]}>
           {pakkiRecord
-            ? `Pakki Parchi Ed25519 Signed (Key ${pakkiRecord.keyId} · Digest ${pakkiRecord.shortDigest8}) · Verify ${settlement.verifyCode}. `
+            ? `Pakki Parchi Signed · Verify ${settlement.verifyCode}. `
             : `Computer generated. Verify code ${settlement.verifyCode} in Parchi-Pay. `}
           {settings.uiLang === 'hi'
             ? PAKKI_PARCHI_TRUST_BOUNDARIES.provesHi

@@ -159,8 +159,8 @@ export function VerifyScreen({ embedded = false }: { embedded?: boolean }) {
         <Field
           label={
             boot.settings.uiLang === 'hi'
-              ? 'पक्की पर्ची QR लिंक सत्यापित करें (Ed25519 ऑफलाइन जांच)'
-              : 'Verify Signed Pakki Parchi QR URL (Ed25519)'
+              ? 'पक्की पर्ची QR लिंक सत्यापित करें (ऑफलाइन जांच)'
+              : 'Verify Signed Pakki Parchi QR URL'
           }
           value={pakkiQrInput}
           onChangeText={setPakkiQrInput}
@@ -169,7 +169,7 @@ export function VerifyScreen({ embedded = false }: { embedded?: boolean }) {
           mono
         />
         <Button
-          title={boot.settings.uiLang === 'hi' ? 'हस्ताक्षर जांचें (Verify Pakki Parchi)' : 'Verify Ed25519 Signature'}
+          title={boot.settings.uiLang === 'hi' ? 'हस्ताक्षर जांचें (Verify Pakki Parchi)' : 'Verify Pakki Parchi Signature'}
           variant="secondary"
           disabled={!pakkiQrInput.trim()}
           onPress={() => void runPakkiQrVerify(pakkiQrInput)}
@@ -187,7 +187,7 @@ export function VerifyScreen({ embedded = false }: { embedded?: boolean }) {
             {pakkiResult.payload && (
               <>
                 <Text style={textStyles.mono}>
-                  {pakkiResult.payload.slipNo} · Key {pakkiResult.payload.issuer.keyId} · {pakkiResult.payload.farmerDisplay} · Payable {formatINR(pakkiResult.payload.payablePaise)}
+                  {pakkiResult.payload.slipNo} · {pakkiResult.payload.farmerDisplay} · Payable {formatINR(pakkiResult.payload.payablePaise)}
                 </Text>
                 <Text style={textStyles.labelEn}>
                   {PAKKI_PARCHI_TRUST_BOUNDARIES.provesEn} {PAKKI_PARCHI_TRUST_BOUNDARIES.doesNotProveEn.join(' ')}

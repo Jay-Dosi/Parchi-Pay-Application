@@ -18,6 +18,6 @@ export type RootTabParamList = {
   AajTab: NavigatorScreenParams<AajStackParamList>;
   KhataTab: { farmerId?: string } | undefined;
   DarTab: undefined;
-  HisaabTab: NavigatorScreenParams<HisaabStackParamList>;
   VerifyTab: NavigatorScreenParams<VerifyStackParamList>;
+  HisaabTab: NavigatorScreenParams<HisaabStackParamList>;
 };

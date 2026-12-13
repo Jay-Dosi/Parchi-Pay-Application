@@ -1,29 +1,37 @@
 export const colors = {
-  paper: '#F2F1EE',
-  sheet: '#FAFAF8',
-  ink: '#24231F',
-  ink2: '#4D493F',
-  ink3: '#6C6558',
-  rule: '#D4C8B0',
-  ruleStrong: '#7A7163',
+  // Light sage parchment — cool-neutral, greens read cleanly
+  paper: '#F2F5EE',
+  sheet: '#FAFCF8',
+  ink: '#1A1C18',
+  ink2: '#3C4034',
+  ink3: '#666B5C',
+  rule: '#C4CDB8',
+  ruleStrong: '#8A9680',
 
-  stamp: '#A82D21',
-  stampHover: '#8E231A',
-  stampSoft: '#F6EAE6',
-  stampRule: '#D9B3AB',
+  // Banyan / neem — deep old-tree green, brand accent
+  stamp: '#1E5C38',
+  stampHover: '#174830',
+  stampSoft: '#E0EEE6',
+  stampRule: '#90C49A',
+  stampOnDark: 'rgba(255,255,255,0.68)',
+  stampOnDarkFaint: 'rgba(255,255,255,0.32)',
 
-  ok: '#2D6638',
-  okSoft: '#E8F3EA',
-  okRule: '#9FC9A4',
-  warn: '#8A5A00',
-  warnSoft: '#F5F0E0',
-  warnRule: '#D9C89B',
-  mark: '#E8E5DC',
-  focus: '#A82D21',
+  // Standing crop — fresh unripe wheat, success
+  ok: '#4A8028',
+  okSoft: '#E6F0DC',
+  okRule: '#A0C880',
+
+  // Turmeric / sarson — mustard blossom, warning
+  warn: '#A87800',
+  warnSoft: '#F5EDD0',
+  warnRule: '#D4B860',
+
+  mark: '#DFE0D4',
+  focus: '#1E5C38',
 
   printBg: '#FFFFFF',
   printInk: '#000000',
-  backdrop: 'rgba(36, 35, 31, 0.5)',
+  backdrop: 'rgba(26, 28, 24, 0.5)',
 } as const;
 
 export const radius = {

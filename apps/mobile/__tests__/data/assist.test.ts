@@ -114,10 +114,13 @@ describe('Mobile Standalone Gemini & Backend AI Client', () => {
       { key: 'karda', action: 'set', basis: 'percent_of_weight', rate: 1.5 },
       { key: 'tulai', action: 'remove' },
     ]);
-    expect(geminiLogs).toHaveBeenCalledWith('[Gemini] API call', {
-      model: 'gemini-3.5-flash-lite',
-      route: 'direct',
-    });
+    expect(geminiLogs).toHaveBeenCalledWith(
+      '[Gemini] API call',
+      expect.objectContaining({
+        model: 'gemini-3.5-flash-lite',
+        route: 'direct',
+      }),
+    );
     expect(geminiLogs).toHaveBeenCalledWith(
       '[Gemini] Schema filled',
       expect.objectContaining({

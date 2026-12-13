@@ -99,8 +99,8 @@ function CustomTabBar({
     AajTab: dict.nav.aaj,
     KhataTab: dict.nav.khata,
     DarTab: dict.nav.dar,
-    HisaabTab: dict.nav.hisaab,
     VerifyTab: dict.nav.verify,
+    HisaabTab: dict.nav.hisaab,
   };
 
   return (
@@ -119,7 +119,7 @@ function CustomTabBar({
         const iconColor = focused ? colors.stamp : colors.ink2;
         const icon =
           routeName === 'AajTab' ? (
-            <MicIcon size={20} color={iconColor} />
+            <MicIcon size={28} color={iconColor} />
           ) : routeName === 'KhataTab' ? (
             <LedgerIcon size={20} color={iconColor} />
           ) : routeName === 'DarTab' ? (
@@ -138,6 +138,7 @@ function CustomTabBar({
             active={focused}
             rail={isTablet}
             icon={icon}
+            hideLabel={routeName === 'AajTab' && !isTablet}
             onPress={() => {
               const event = navigation.emit({
                 type: 'tabPress',
@@ -197,6 +198,7 @@ export function AppNavigator() {
           }}
         >
           <Tab.Navigator
+            initialRouteName="AajTab"
             screenOptions={{
               headerShown: false,
               animation: 'none',
@@ -214,8 +216,8 @@ export function AppNavigator() {
             <Tab.Screen name="KhataTab" component={KhataScreen} />
             <Tab.Screen name="DarTab" component={DarScreen} />
             <Tab.Screen name="AajTab" component={AajStack} />
-            <Tab.Screen name="HisaabTab" component={HisaabStack} />
             <Tab.Screen name="VerifyTab" component={VerifyStack} />
+            <Tab.Screen name="HisaabTab" component={HisaabStack} />
           </Tab.Navigator>
         </NavigationContainer>
       </View>

@@ -2086,75 +2086,26 @@ export function AajScreen() {
               <Text style={textStyles.labelEn}>{dict.aaj.aiTapToApply}</Text>
               <View style={styles.disambigBtns}>
                 {aiSuggestion.commodity && (
-                  <Button
-                    title={`Maal: ${aiSuggestion.commodity} [${dict.aaj.srcAi}]`}
-                    variant="secondary"
-                    size="sm"
-                    onPress={() => {
-                      setManualCommodity(aiSuggestion.commodity);
-                      setSources((s) => ({ ...s, commodity: 'ai' }));
-                    }}
-                  />
+                  <Text style={styles.aiSuggestionText}>{`Maal: ${aiSuggestion.commodity}`}</Text>
                 )}
                 {(aiSuggestion.quintals || aiSuggestion.kilos) && (
-                  <Button
-                    title={`Tol: ${aiSuggestion.quintals ?? 0}q ${aiSuggestion.kilos ?? 0}kg [${dict.aaj.srcAi}]`}
-                    variant="secondary"
-                    size="sm"
-                    onPress={() => {
-                      const g =
-                        Math.round((aiSuggestion.quintals ?? 0) * 100_000) +
-                        Math.round((aiSuggestion.kilos ?? 0) * 1_000);
-                      setManualGrams(g);
-                      setSources((s) => ({ ...s, weight: 'ai' }));
-                    }}
-                  />
+                  <Text style={styles.aiSuggestionText}>{`Tol: ${aiSuggestion.quintals ?? 0}q ${aiSuggestion.kilos ?? 0}kg`}</Text>
                 )}
                 {aiSuggestion.bhavRupees && (
-                  <Button
-                    title={`Bhav: ₹${aiSuggestion.bhavRupees} [${dict.aaj.srcAi}]`}
-                    variant="secondary"
-                    size="sm"
-                    onPress={() => {
-                      setManualBhavPaise(Math.round(aiSuggestion.bhavRupees! * 100));
-                      setSources((s) => ({ ...s, bhav: 'ai' }));
-                    }}
-                  />
+                  <Text style={styles.aiSuggestionText}>{`Bhav: ₹${aiSuggestion.bhavRupees}`}</Text>
                 )}
                 {aiSuggestion.cashAdvanceRupees != null && (
-                  <Button
-                    title={`Nagad: ₹${aiSuggestion.cashAdvanceRupees} [${dict.aaj.srcAi}]`}
-                    variant="secondary"
-                    size="sm"
-                    onPress={() => {
-                      setManualCashPaise(Math.round(aiSuggestion.cashAdvanceRupees! * 100));
-                      setSources((s) => ({ ...s, cash: 'ai' }));
-                    }}
-                  />
+                  <Text style={styles.aiSuggestionText}>{`Nagad: ₹${aiSuggestion.cashAdvanceRupees}`}</Text>
                 )}
                 {aiSuggestion.removeCash && (
-                  <Button
-                    title={`-Nagad [${dict.aaj.srcAi}]`}
-                    variant="secondary"
-                    size="sm"
-                    onPress={() => {
-                      setManualCashPaise(0);
-                      setSources((s) => ({ ...s, cash: 'ai' }));
-                    }}
-                  />
+                  <Text style={styles.aiSuggestionText}>{`-Nagad`}</Text>
                 )}
                 {aiSuggestion.deductions?.map((d) => (
-                  <Button
-                    key={`ai_ded_${d.key}`}
-                    title={
-                      d.action === 'remove'
-                        ? `-${d.key} [${dict.aaj.srcAi}]`
-                        : `${d.key}${d.rate !== undefined ? `: ${d.rate}` : ''} [${dict.aaj.srcAi}]`
-                    }
-                    variant="secondary"
-                    size="sm"
-                    onPress={() => applyAiSchemaSuggestion({ deductions: [d] })}
-                  />
+                  <Text key={`ai_ded_${d.key}`} style={styles.aiSuggestionText}>
+                    {d.action === 'remove'
+                      ? `-${d.key}`
+                      : `${d.key}${d.rate !== undefined ? `: ${d.rate}` : ''}`}
+                  </Text>
                 ))}
               </View>
             </View>
@@ -2853,6 +2804,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: gap.g2,
+  },
+  aiSuggestionText: {
+    fontFamily: fonts.sans,
+    fontSize: 13,
+    lineHeight: 20,
+    color: colors.ink2,
   },
   inlineWrap: {
     marginTop: gap.g2,

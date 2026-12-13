@@ -9,6 +9,7 @@ interface TabBarItemProps {
   active: boolean;
   rail?: boolean;
   icon?: React.ReactNode;
+  hideLabel?: boolean;
   onPress: () => void;
 }
 
@@ -19,6 +20,7 @@ export function TabBarItem({
   active,
   rail = false,
   icon,
+  hideLabel = false,
   onPress,
 }: TabBarItemProps) {
   const primaryLabel = uiLang === 'hi' ? hi : en;
@@ -42,7 +44,7 @@ export function TabBarItem({
           {icon}
         </View>
       ) : null}
-      {rail ? (
+      {!hideLabel && (rail ? (
         <View style={styles.railLabels}>
           <Text style={[styles.railHi, active && styles.activeText]} numberOfLines={1}>
             {hi}
@@ -55,7 +57,7 @@ export function TabBarItem({
         <Text style={[styles.label, active && styles.activeText]} numberOfLines={1}>
           {primaryLabel}
         </Text>
-      )}
+      ))}
     </Pressable>
   );
 }

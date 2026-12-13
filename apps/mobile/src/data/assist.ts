@@ -195,104 +195,120 @@ export async function runLlmAssistParse(
       };
     }
 
-    // Standalone direct Gemini API call using pre-configured EXPO_PUBLIC_GEMINI_API_KEY
+    // Standalone direct Gemini API call — tries all configured keys in order
+    const keysToTry = (cfg.apiKeys && cfg.apiKeys.length > 0 ? cfg.apiKeys : [apiKey]).filter(Boolean);
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     const systemPrompt = buildSchemaSystemPrompt(compactContext);
-    const startedAt = Date.now();
-    console.info('[Gemini] API call', { model, route: 'direct' });
-    const resp = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-goog-api-key': apiKey,
-      },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemPrompt }],
+
+    for (let keyIdx = 0; keyIdx < keysToTry.length; keyIdx++) {
+      const currentKey = keysToTry[keyIdx]!;
+      const isLastKey = keyIdx === keysToTry.length - 1;
+      const startedAt = Date.now();
+      console.info('[Gemini] API call', { model, route: 'direct', keyIndex: keyIdx });
+
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-goog-api-key': currentKey,
         },
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: `Transcript:\n${sanitisedText}` }],
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemPrompt }],
           },
-        ],
-        generationConfig: {
-          temperature: 0,
-          maxOutputTokens: 800,
-          responseMimeType: 'application/json',
-        },
-      }),
-      signal: controller.signal,
-    });
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: `Transcript:\n${sanitisedText}` }],
+            },
+          ],
+          generationConfig: {
+            temperature: 0,
+            maxOutputTokens: 800,
+            responseMimeType: 'application/json',
+          },
+        }),
+        signal: controller.signal,
+      });
 
-    if (!resp.ok) {
-      console.info('[Gemini] API result', {
+      if (!resp.ok) {
+        console.info('[Gemini] API result', {
+          model,
+          route: 'direct',
+          keyIndex: keyIdx,
+          status: resp.status,
+          durationMs: Date.now() - startedAt,
+          ok: false,
+          rotating: !isLastKey,
+        });
+        if (!isLastKey) continue;
+        return { ok: false, code: 'unavailable' };
+      }
+
+      const body = (await resp.json()) as {
+        candidates?: Array<{
+          content?: {
+            parts?: Array<{ text?: string }>;
+          };
+        }>;
+      };
+      const rawText = body.candidates?.[0]?.content?.parts
+        ?.map((p) => p.text ?? '')
+        .join('')
+        .trim();
+
+      console.info('[Gemini] Raw response', {
+        route: 'direct',
+        keyIndex: keyIdx,
+        durationMs: Date.now() - startedAt,
+        rawText: (rawText ?? '').slice(0, 500),
+      });
+
+      const sanitized = parseAndSanitizeAssistJson(rawText, context);
+      if (!sanitized) {
+        console.info('[Gemini] API result', {
+          model,
+          route: 'direct',
+          keyIndex: keyIdx,
+          status: resp.status,
+          durationMs: Date.now() - startedAt,
+          ok: false,
+          error: 'invalid_schema_json',
+        });
+        return { ok: false, code: 'unavailable' };
+      }
+      const parsed = AssistSuggestionSchema.safeParse(sanitized);
+      if (!parsed.success) {
+        console.info('[Gemini] API result', {
+          model,
+          route: 'direct',
+          keyIndex: keyIdx,
+          status: resp.status,
+          durationMs: Date.now() - startedAt,
+          ok: false,
+          error: 'invalid_schema',
+        });
+        return { ok: false, code: 'unavailable' };
+      }
+
+      console.info('[Gemini] Schema filled', {
         model,
         route: 'direct',
+        keyIndex: keyIdx,
         status: resp.status,
         durationMs: Date.now() - startedAt,
-        ok: false,
+        ok: true,
+        suggestion: parsed.data,
       });
-      return { ok: false, code: 'unavailable' };
-    }
-
-    const body = (await resp.json()) as {
-      candidates?: Array<{
-        content?: {
-          parts?: Array<{ text?: string }>;
-        };
-      }>;
-    };
-    const rawText = body.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text ?? '')
-      .join('')
-      .trim();
-
-    console.info('[Gemini] Raw response', {
-      route: 'direct',
-      durationMs: Date.now() - startedAt,
-      rawText: (rawText ?? '').slice(0, 500),
-    });
-
-    const sanitized = parseAndSanitizeAssistJson(rawText, context);
-    if (!sanitized) {
-      console.info('[Gemini] API result', {
+      return {
+        ok: true,
+        suggestion: parsed.data,
+        provider: 'gemini',
         model,
-        route: 'direct',
-        status: resp.status,
-        durationMs: Date.now() - startedAt,
-        ok: false,
-        error: 'invalid_schema_json',
-      });
-      return { ok: false, code: 'unavailable' };
-    }
-    const parsed = AssistSuggestionSchema.safeParse(sanitized);
-    if (!parsed.success) {
-      console.info('[Gemini] API result', {
-        model,
-        route: 'direct',
-        status: resp.status,
-        durationMs: Date.now() - startedAt,
-        ok: false,
-        error: 'invalid_schema',
-      });
-      return { ok: false, code: 'unavailable' };
+      };
     }
 
-    console.info('[Gemini] Schema filled', {
-      model,
-      route: 'direct',
-      status: resp.status,
-      durationMs: Date.now() - startedAt,
-      ok: true,
-      suggestion: parsed.data,
-    });
-    return {
-      ok: true,
-      suggestion: parsed.data,
-      provider: 'gemini',
-      model,
-    };
+    return { ok: false, code: 'unavailable' };
   } catch (err) {
     console.info('[Gemini] API result', {
       ok: false,

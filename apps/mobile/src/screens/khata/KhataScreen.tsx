@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
   FlatList,
@@ -8,24 +8,24 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import * as Print from 'expo-print';
-import { formatINR, type Farmer } from '@parchi/core';
+import { formatINR, formatWeightEn, type Farmer } from '@parchi/core';
 import { AskKhataCard } from '../../components/AskKhataCard';
 import { Banner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { Field } from '../../components/Field';
-import { PrintIcon } from '../../components/Icons';
+import { ChevronIcon, PrintIcon } from '../../components/Icons';
 import { KeyboardAwareScrollView } from '../../components/KeyboardAwareScrollView';
 import { Panel } from '../../components/Panel';
 import { RuledHeader, RuledRow } from '../../components/RuledTable';
-import { api, type CsvImportPreview, type FarmerLedgerResponse } from '../../data/api';
+import { api, type CsvImportPreview, type DayReportPayload, type FarmerLedgerResponse } from '../../data/api';
 import { getAndroidDict, getDict } from '../../i18n';
 import type { RootTabParamList } from '../../navigation/types';
-import { shareLocalFile } from '../../share/exportFile';
+import { exportAndShareTextFile, shareLocalFile } from '../../share/exportFile';
 import { buildKhataStatementHtml } from '../../share/khataHtml';
 import { useAppState } from '../../state/AppStateContext';
 import { colors, gap, radius } from '../../theme/tokens';
@@ -38,7 +38,32 @@ export function KhataScreen() {
   const route = useRoute<RouteProp<RootTabParamList, 'KhataTab'>>();
 
   const { boot, reloadBootstrap, onFarmerCreated, onFarmerUpdated, showToast } = useAppState();
-  const { farmers, settings } = boot;
+  const { farmers, settings, today } = boot;
+
+  const [summaryDate, setSummaryDate] = useState(today);
+  const [summaryReport, setSummaryReport] = useState<DayReportPayload | null>(null);
+  const [summaryOpen, setSummaryOpen] = useState(true);
+  const summaryDateRef = useRef(summaryDate);
+  summaryDateRef.current = summaryDate;
+
+  const loadSummary = useCallback(async (d: string) => {
+    const rep = await api.getDayReport(d);
+    setSummaryReport(rep);
+  }, []);
+
+  useEffect(() => { void loadSummary(summaryDate); }, [summaryDate, loadSummary]);
+
+  useFocusEffect(useCallback(() => { void loadSummary(summaryDateRef.current); }, [loadSummary]));
+
+  async function handleExportSlipsCsv() {
+    const csv = await api.exportSettlementsCsv(summaryDate, summaryDate);
+    await exportAndShareTextFile(`parchi-settlements-${summaryDate}.csv`, csv, 'text/csv');
+  }
+
+  async function handleExportLedgerCsv() {
+    const csv = await api.exportLedgerCsv(summaryDate, summaryDate);
+    await exportAndShareTextFile(`parchi-ledger-${summaryDate}.csv`, csv, 'text/csv');
+  }
 
   const [csvOpen, setCsvOpen] = useState(false);
   const [csvText, setCsvText] = useState('');
@@ -549,9 +574,114 @@ export function KhataScreen() {
 
   return (
     <KeyboardAwareScrollView style={styles.screen} contentContainerStyle={styles.screenContent}>
-      <View style={styles.searchField}>
-        <AskKhataCard uiLang={settings.uiLang} speechLang={settings.speechLang} />
-      </View>
+      {/* Roj-naama summary */}
+      <Panel titleHi={dict.hisaab.rojNaamaTitle} titleEn={dict.hisaab.rojNaamaSub}>
+        <View style={styles.rojControls}>
+          <Field
+            containerStyle={styles.dateField}
+            value={summaryDate}
+            onChangeText={setSummaryDate}
+            placeholder="YYYY-MM-DD"
+            mono
+          />
+          <Button title={dict.hisaab.slipsCsv} variant="secondary" size="sm" onPress={() => void handleExportSlipsCsv()} />
+          <Button title={dict.hisaab.ledgerCsv} variant="secondary" size="sm" onPress={() => void handleExportLedgerCsv()} />
+        </View>
+
+        {summaryReport && (
+          <>
+            <Pressable style={styles.collapseHeader} onPress={() => setSummaryOpen((v) => !v)}>
+              <Text style={textStyles.bodyBold}>
+                {summaryReport.counts.confirmed + summaryReport.counts.voided} {dict.hisaab.totalWord.toLowerCase()} · {formatWeightEn(summaryReport.totals.grams)}
+              </Text>
+              <View style={styles.collapseRight}>
+                <Text style={textStyles.numBold}>{formatINR(summaryReport.totals.payable)}</Text>
+                <ChevronIcon size={16} color={colors.ink2} up={summaryOpen} />
+              </View>
+            </Pressable>
+
+            {summaryOpen && (
+              summaryReport.settlements.length === 0 ? (
+                <Text style={[textStyles.small, styles.muted, styles.mt1]}>
+                  {dict.hisaab.noSlipsOnDate} ({summaryDate})
+                </Text>
+              ) : (
+                <>
+                  <RuledHeader
+                    columns={[
+                      { label: dict.hisaab.colSlipNo, width: 48 },
+                      { label: dict.hisaab.colFarmer, flex: 1.4 },
+                      { label: dict.hisaab.colProduce, flex: 1.2 },
+                      { label: dict.hisaab.colPayable, flex: 0.8, align: 'right' },
+                    ]}
+                  />
+                  {summaryReport.settlements.map((s) => {
+                    const isVoid = s.status === 'void';
+                    const farmerName = settings.uiLang === 'hi'
+                      ? s.farmerNameHi || s.farmerNameEn
+                      : s.farmerNameEn || s.farmerNameHi;
+                    return (
+                      <Pressable
+                        key={s.id}
+                        accessibilityRole="button"
+                        onPress={() =>
+                          navigation.navigate('AajTab', {
+                            screen: 'Slip',
+                            params: { settlementId: s.id },
+                          })
+                        }
+                      >
+                        <RuledRow style={isVoid ? styles.rowVoid : undefined}>
+                          <View style={styles.tSlip}>
+                            <Text style={[textStyles.monoBold, isVoid ? styles.muted : styles.slipLink]}>
+                              {s.slipNo}
+                            </Text>
+                          </View>
+                          <View style={styles.tFarmer}>
+                            <Text style={[textStyles.body, isVoid && styles.muted]} numberOfLines={1}>
+                              {farmerName}
+                            </Text>
+                          </View>
+                          <View style={styles.tProduce}>
+                            <Text style={[textStyles.small, isVoid && styles.muted]} numberOfLines={1}>
+                              {s.commodity}
+                            </Text>
+                            <Text style={[textStyles.labelEn, isVoid && styles.muted]}>
+                              {formatWeightEn(s.inputs.grams)}
+                            </Text>
+                          </View>
+                          <View style={styles.tPayable}>
+                            <Text style={[textStyles.num, isVoid && styles.muted]}>
+                              {isVoid ? '—' : formatINR(s.lines.payable)}
+                            </Text>
+                          </View>
+                        </RuledRow>
+                      </Pressable>
+                    );
+                  })}
+                  <RuledRow variant="total">
+                    <View style={styles.tSlip} />
+                    <View style={styles.tFarmer}>
+                      <Text style={textStyles.bodyBold}>
+                        {summaryReport.counts.confirmed} {dict.hisaab.validWord}
+                        {summaryReport.counts.voided > 0 ? ` · ${summaryReport.counts.voided} ${dict.hisaab.voidWord}` : ''}
+                      </Text>
+                    </View>
+                    <View style={styles.tProduce}>
+                      <Text style={textStyles.mono}>{formatWeightEn(summaryReport.totals.grams)}</Text>
+                    </View>
+                    <View style={styles.tPayable}>
+                      <Text style={textStyles.numBold}>{formatINR(summaryReport.totals.payable)}</Text>
+                    </View>
+                  </RuledRow>
+                </>
+              )
+            )}
+          </>
+        )}
+      </Panel>
+
+      <AskKhataCard uiLang={settings.uiLang} speechLang={settings.speechLang} />
       {isTablet ? (
         <View style={styles.tabletRow}>
           {listPane}
@@ -574,6 +704,7 @@ const styles = StyleSheet.create({
   screenContent: {
     padding: gap.g3,
     paddingBottom: gap.g6,
+    gap: gap.g4,
   },
   tabletRow: {
     flexDirection: 'row',
@@ -689,4 +820,34 @@ const styles = StyleSheet.create({
   muted: {
     color: colors.ink3,
   },
+  rojControls: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: gap.g2,
+    alignItems: 'center',
+    marginBottom: gap.g3,
+  },
+  dateField: {
+    width: 150,
+  },
+  collapseHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: gap.g2,
+    borderTopWidth: 1,
+    borderTopColor: colors.rule,
+    marginTop: gap.g3,
+  },
+  collapseRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: gap.g2,
+  },
+  mt1: { marginTop: gap.g1 },
+  rowVoid: { opacity: 0.45 },
+  tSlip: { width: 48, minWidth: 0 },
+  tFarmer: { flex: 1.4, minWidth: 0 },
+  tProduce: { flex: 1.2, minWidth: 0 },
+  tPayable: { flex: 0.8, minWidth: 0, alignItems: 'flex-end' as const },
 });

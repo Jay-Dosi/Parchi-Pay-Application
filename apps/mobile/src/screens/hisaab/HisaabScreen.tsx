@@ -1,16 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
-import type { CompositeNavigationProp } from '@react-navigation/native';
-import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import * as DocumentPicker from 'expo-document-picker';
-import { File } from 'expo-file-system';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 import {
   defaultJurisdictionConfig,
   evaluateJurisdictionCompliance,
-  formatINR,
-  formatWeightEn,
   type JurisdictionConfig,
   type RegisteredIssuerKey,
   type Settings,
@@ -22,15 +14,12 @@ import { LogOutIcon } from '../../components/Icons';
 import { Field } from '../../components/Field';
 import { KeyboardAwareScrollView } from '../../components/KeyboardAwareScrollView';
 import { Panel } from '../../components/Panel';
-import { RuledHeader, RuledRow } from '../../components/RuledTable';
-import { api, type DayReportPayload, type SyncResult } from '../../data/api';
+import { api } from '../../data/api';
 import {
   resolveGeminiModel,
   type AndroidSettings,
 } from '../../data/config';
 import { getAndroidDict, getDict } from '../../i18n';
-import type { HisaabStackParamList, RootTabParamList } from '../../navigation/types';
-import { exportAndShareTextFile } from '../../share/exportFile';
 import { useAppState } from '../../state/AppStateContext';
 import { colors, gap, radius } from '../../theme/tokens';
 import { textStyles } from '../../theme/typography';
@@ -43,13 +32,8 @@ import {
   type IndicModelStatus,
 } from '../../voice/indicConformerOffline';
 
-type HisaabNav = CompositeNavigationProp<
-  NativeStackNavigationProp<HisaabStackParamList, 'HisaabMain'>,
-  BottomTabNavigationProp<RootTabParamList>
->;
 
 export function HisaabScreen() {
-  const navigation = useNavigation<HisaabNav>();
   const {
     boot,
     androidSettings,
@@ -60,19 +44,15 @@ export function HisaabScreen() {
     patchAndroidSettings,
     showToast,
   } = useAppState();
-  const { today, settings, rateCard, demoRoutesEnabled } = boot;
+  const { settings, rateCard } = boot;
   const dict = getDict(settings.uiLang);
   const adict = getAndroidDict(settings.uiLang);
 
-  const [date, setDate] = useState(today);
-  const [report, setReport] = useState<DayReportPayload | null>(null);
   const [settingsDraft, setSettingsDraft] = useState<Settings>(settings);
   const [androidDraft, setAndroidDraft] = useState<AndroidSettings>(() => ({
     ...androidSettings,
     aiModel: resolveGeminiModel(androidSettings.aiModel),
   }));
-  const [busyMsg, setBusyMsg] = useState('');
-  const [backupPassphrase, setBackupPassphrase] = useState('');
   const [jurisdiction, setJurisdiction] = useState<JurisdictionConfig>(() =>
     defaultJurisdictionConfig(settings.profile, settings.mandiNameEn, rateCard.id),
   );
@@ -82,9 +62,6 @@ export function HisaabScreen() {
   const [indicStatus, setIndicStatus] = useState<IndicModelStatus | null>(null);
   const [downloadingIndic, setDownloadingIndic] = useState(false);
   const [downloadProgressPct, setDownloadProgressPct] = useState(0);
-  const [syncing, setSyncing] = useState(false);
-  const [syncResult, setSyncResult] = useState<SyncResult | null>(null);
-
   useEffect(() => {
     setSettingsDraft(settings);
   }, [settings]);
@@ -134,23 +111,7 @@ export function HisaabScreen() {
     showToast(settings.uiLang === 'hi' ? 'मॉडल हटाया गया' : 'Model removed');
   }
 
-  const loadDay = useCallback(async (d: string) => {
-    const rep = await api.getDayReport(d);
-    setReport(rep);
-  }, []);
-
-  useEffect(() => {
-    void loadDay(date);
-  }, [date, loadDay]);
-
-  const backupReminderNeeded = (() => {
-    if (!androidSettings.lastBackupAt) return false;
-    const diffMs = Date.now() - new Date(androidSettings.lastBackupAt).getTime();
-    return diffMs > 7 * 86400_000;
-  })();
-
   async function handleSaveSettings() {
-    setBusyMsg(dict.hisaab.saving);
     try {
       const savedAndroidDraft = {
         ...androidDraft,
@@ -159,251 +120,15 @@ export function HisaabScreen() {
       await patchSettings(settingsDraft);
       await patchAndroidSettings(savedAndroidDraft);
       setAndroidDraft(savedAndroidDraft);
-      setBusyMsg(dict.hisaab.settingsSaved);
       showToast(dict.hisaab.settingsSaved);
-    } finally {
-      setTimeout(() => setBusyMsg(''), 2500);
-    }
-  }
-
-  async function handleExportSlipsCsv() {
-    const csv = await api.exportSettlementsCsv(date, date);
-    await exportAndShareTextFile(`parchi-settlements-${date}.csv`, csv, 'text/csv');
-  }
-
-  async function handleExportLedgerCsv() {
-    const csv = await api.exportLedgerCsv(date, date);
-    await exportAndShareTextFile(`parchi-ledger-${date}.csv`, csv, 'text/csv');
-  }
-
-  async function handleDownloadBackup() {
-    const data = await api.getBackup();
-    const json = JSON.stringify(data, null, 2);
-    await exportAndShareTextFile(`parchi-backup-${date}.json`, json, 'application/json');
-    await patchAndroidSettings({ lastBackupAt: new Date().toISOString() });
-  }
-
-  async function handleDownloadEncryptedBackup() {
-    if (backupPassphrase.trim().length < 6) {
-      showToast(settings.uiLang === 'hi' ? 'कम से कम 6 अक्षरों का पासवर्ड डालें' : 'Enter at least 6 character passphrase');
-      return;
-    }
-    const env = await api.exportEncryptedBackup(backupPassphrase);
-    const json = JSON.stringify(env, null, 2);
-    await exportAndShareTextFile(`parchi-encrypted-backup-${date}.json`, json, 'application/json');
-    await patchAndroidSettings({ lastBackupAt: new Date().toISOString() });
-    showToast(settings.uiLang === 'hi' ? 'एन्क्रिप्टेड बैकअप तैयार' : 'Encrypted backup exported (AES-256-GCM)');
-  }
-
-  async function handleRestoreBackup() {
-    try {
-      const picked = await DocumentPicker.getDocumentAsync({
-        type: 'application/json',
-        copyToCacheDirectory: true,
-      });
-      if (picked.canceled || !picked.assets[0]) return;
-      const asset = picked.assets[0];
-      const file = new File(asset.uri);
-      const text = await file.text();
-      const parsed = JSON.parse(text) as Record<string, unknown>;
-      if (parsed.format === 'parchi-encrypted-backup-v1') {
-        if (backupPassphrase.trim().length < 6) {
-          showToast(settings.uiLang === 'hi' ? 'एन्क्रिप्टेड बैकअप खोलने के लिए पासवर्ड दर्ज करें' : 'Enter backup passphrase above to decrypt');
-          return;
-        }
-        await api.restoreEncryptedBackup(parsed, backupPassphrase);
-      } else {
-        await api.restoreBackup(parsed);
-      }
-      await reloadBootstrap();
-      await loadDay(date);
-      setBusyMsg(adict.restoreSuccess);
-      showToast(adict.restoreSuccess);
     } catch {
-      setBusyMsg(adict.restoreFailed);
-      showToast(adict.restoreFailed);
+      showToast(settings.uiLang === 'hi' ? 'सहेज नहीं हुआ' : 'Save failed');
     }
-  }
-
-  async function handleSeedDemo() {
-    setBusyMsg('…');
-    await api.seedDemoDay();
-    await reloadBootstrap();
-    await loadDay(date);
-    setBusyMsg(adict.demoLoaded);
-    showToast(adict.demoLoaded);
-  }
-
-  async function handleSyncNow() {
-    if (syncing) return;
-    setSyncing(true);
-    setSyncResult(null);
-    try {
-      const result = await api.syncToCloud();
-      setSyncResult(result);
-      const isHi = settings.uiLang === 'hi';
-      if (result.ok) {
-        showToast(isHi ? 'क्लाउड सिंक हो गया' : 'Synced to cloud');
-      } else {
-        showToast(result.errors[0] ?? (isHi ? 'सिंक विफल' : 'Sync failed'));
-      }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Sync failed');
-    } finally {
-      setSyncing(false);
-    }
-  }
-
-  async function handleResetDemo() {
-    setBusyMsg('…');
-    await api.resetDemo();
-    await reloadBootstrap();
-    await loadDay(date);
-    setBusyMsg(adict.dataReset);
-    showToast(adict.dataReset);
   }
 
   return (
     <KeyboardAwareScrollView style={styles.screen} contentContainerStyle={styles.screenContent}>
-      {/* 1. Roj-naama */}
-      <Panel titleHi={dict.hisaab.rojNaamaTitle} titleEn={dict.hisaab.rojNaamaSub}>
-        <View style={styles.rojControls}>
-          <Field
-            containerStyle={styles.dateInput}
-            value={date}
-            onChangeText={setDate}
-            placeholder="YYYY-MM-DD"
-            mono
-          />
-          <Button title={dict.hisaab.slipsCsv} variant="secondary" size="sm" onPress={() => void handleExportSlipsCsv()} />
-          <Button title={dict.hisaab.ledgerCsv} variant="secondary" size="sm" onPress={() => void handleExportLedgerCsv()} />
-        </View>
-
-        {report && (
-          <>
-            <RuledHeader
-              columns={[
-                { label: dict.hisaab.colSlipNo, flex: 1.1 },
-                { label: dict.hisaab.colFarmer, flex: 1 },
-                { label: dict.hisaab.colPayable, flex: 0.9, align: 'right' },
-                { label: dict.hisaab.colStatus, flex: 0.6, align: 'right' },
-              ]}
-            />
-            {report.settlements.length === 0 ? (
-              <RuledRow>
-                <Text style={[textStyles.small, styles.muted]}>
-                  {dict.hisaab.noSlipsOnDate} ({date})
-                </Text>
-              </RuledRow>
-            ) : (
-              report.settlements.map((s) => (
-                <Pressable
-                  key={s.id}
-                  accessibilityRole="button"
-                  onPress={() =>
-                    navigation.navigate('AajTab', {
-                      screen: 'Slip',
-                      params: { settlementId: s.id },
-                    })
-                  }
-                >
-                  <RuledRow>
-                    <View style={styles.col11}>
-                      <Text style={[textStyles.monoBold, styles.stampColor]}>{s.slipNo}</Text>
-                      <Text style={textStyles.labelEn}>
-                        {s.commodity} · {formatWeightEn(s.inputs.grams)}
-                      </Text>
-                    </View>
-                    <View style={styles.col10}>
-                      <Text style={textStyles.body} numberOfLines={1}>
-                        {settings.uiLang === 'hi'
-                          ? s.farmerNameHi || s.farmerNameEn
-                          : s.farmerNameEn || s.farmerNameHi}
-                      </Text>
-                    </View>
-                    <View style={styles.col09}>
-                      <Text style={textStyles.num}>{formatINR(s.lines.payable)}</Text>
-                    </View>
-                    <View style={styles.col06}>
-                      <Text style={s.status === 'void' ? textStyles.stampText : textStyles.okText}>
-                        {s.status === 'void' ? dict.aaj.voidTag : 'OK'}
-                      </Text>
-                    </View>
-                  </RuledRow>
-                </Pressable>
-              ))
-            )}
-
-            <RuledRow variant="total">
-              <View style={styles.col11}>
-                <Text style={textStyles.bodyBold}>
-                  {dict.hisaab.totalWord} ({report.counts.confirmed} {dict.hisaab.validWord},{' '}
-                  {report.counts.voided} {dict.hisaab.voidWord})
-                </Text>
-                <Text style={textStyles.mono}>{formatWeightEn(report.totals.grams)}</Text>
-              </View>
-              <View style={styles.col09}>
-                <Text style={textStyles.numBold}>{formatINR(report.totals.payable)}</Text>
-              </View>
-            </RuledRow>
-
-            {/* 2. Day-book summary & Pending UPI payouts */}
-            <View style={styles.summarySection}>
-              <Text style={textStyles.bodyBold}>{dict.hisaab.dayBookTitle}</Text>
-              {Object.entries(report.dayBookSummary).map(([acc, v]) => (
-                <RuledRow key={acc}>
-                  <View style={styles.flex1}>
-                    <Text style={textStyles.mono}>{acc}</Text>
-                  </View>
-                  <View style={styles.flex1}>
-                    <Text style={textStyles.num}>
-                      {formatINR(v.cr - v.dr !== 0 ? Math.abs(v.cr - v.dr) : v.dr)}
-                    </Text>
-                  </View>
-                </RuledRow>
-              ))}
-            </View>
-
-            <View style={styles.summarySection}>
-              <Text style={textStyles.bodyBold}>
-                {dict.hisaab.pendingPayoutsTitle} ({report.pendingChunks.length})
-              </Text>
-              {report.pendingChunks.length === 0 ? (
-                <Text style={[textStyles.small, styles.muted]}>{dict.hisaab.nonePending}</Text>
-              ) : (
-                report.pendingChunks.map((c) => (
-                  <Pressable
-                    key={c.id}
-                    accessibilityRole="button"
-                    onPress={() =>
-                      navigation.navigate('AajTab', {
-                        screen: 'Slip',
-                        params: { settlementId: c.settlementId },
-                      })
-                    }
-                  >
-                    <RuledRow>
-                      <View style={styles.flex1}>
-                        <Text style={[textStyles.monoBold, styles.stampColor]}>
-                          {c.slipNo} #{c.seq}
-                        </Text>
-                      </View>
-                      <View style={styles.flex1}>
-                        <Text style={textStyles.body}>{c.farmerName}</Text>
-                      </View>
-                      <View style={styles.col09}>
-                        <Text style={textStyles.num}>{formatINR(c.amountPaise)}</Text>
-                      </View>
-                    </RuledRow>
-                  </Pressable>
-                ))
-              )}
-            </View>
-          </>
-        )}
-      </Panel>
-
-      {/* 3. Settings */}
+      {/* Settings */}
       <Panel
         titleHi={dict.hisaab.settingsTitle}
         right={
@@ -597,109 +322,6 @@ export function HisaabScreen() {
         );
       })()}
 
-      {/* 4. Backup, Demo, Verify & Self-test */}
-      <Panel titleHi={dict.hisaab.backupTitle}>
-        {backupReminderNeeded && (
-          <Banner variant="warn" style={styles.mb2}>
-            {adict.backupReminder}
-          </Banner>
-        )}
-
-        <Field
-          label={settings.uiLang === 'hi' ? 'बैकअप एन्क्रिप्शन पासवर्ड (AES-256-GCM)' : 'Encrypted Backup Passphrase (AES-256-GCM / PBKDF2)'}
-          value={backupPassphrase}
-          onChangeText={setBackupPassphrase}
-          placeholder="Min 6 characters"
-          secureTextEntry
-          containerStyle={styles.mb2}
-        />
-
-        <View style={styles.rowGap}>
-          <Button
-            title={settings.uiLang === 'hi' ? 'एन्क्रिप्टेड बैकअप डाउनलोड' : 'Export Encrypted Backup'}
-            variant="primary"
-            size="sm"
-            onPress={() => void handleDownloadEncryptedBackup()}
-          />
-          <Button
-            title={dict.hisaab.downloadBackup}
-            variant="secondary"
-            size="sm"
-            onPress={() => void handleDownloadBackup()}
-          />
-          <Button
-            title={dict.hisaab.restoreBackup}
-            variant="secondary"
-            size="sm"
-            onPress={() => void handleRestoreBackup()}
-          />
-          {demoRoutesEnabled && (
-            <>
-              <Button
-                title={dict.hisaab.loadDemoDay}
-                variant="primary"
-                size="sm"
-                onPress={() => void handleSeedDemo()}
-              />
-              <Button
-                title={dict.hisaab.resetData}
-                variant="danger"
-                size="sm"
-                onPress={() => void handleResetDemo()}
-              />
-            </>
-          )}
-        </View>
-
-        {busyMsg ? <Text style={[textStyles.okText, styles.mt2]}>{busyMsg}</Text> : null}
-
-        <View style={[styles.rowGap, styles.mt3]}>
-          <Button
-            title={adict.selfTestTitle}
-            variant="secondary"
-            onPress={() => navigation.navigate('SelfTest')}
-          />
-        </View>
-      </Panel>
-
-      {/* 5. Account Session & Logout */}
-      {authAccount ? (
-        <Panel
-          titleHi={settings.uiLang === 'hi' ? 'व्यापारी खाता' : 'Trader Account'}
-          titleEn={`${authAccount.name} · ${authAccount.phone}`}
-          right={
-            <Button
-              title={settings.uiLang === 'hi' ? 'लॉग आउट' : 'Log Out'}
-              variant="danger"
-              size="sm"
-              onPress={() => void signOut()}
-            />
-          }
-        >
-          <Text style={textStyles.small}>
-            {authAccount.firmNameHi} ({authAccount.mandiName})
-          </Text>
-          <View style={[styles.rowGap, styles.mt2]}>
-            <Button
-              title={
-                syncing
-                  ? (settings.uiLang === 'hi' ? 'सिंक हो रहा है…' : 'Syncing…')
-                  : (settings.uiLang === 'hi' ? 'क्लाउड सिंक करें' : 'Sync to Cloud')
-              }
-              variant="secondary"
-              size="sm"
-              onPress={() => void handleSyncNow()}
-            />
-            {syncResult && (
-              <Text style={[textStyles.labelEn, syncResult.ok ? styles.syncOk : styles.syncErr]}>
-                {syncResult.ok
-                  ? `OK pushed ${Object.values(syncResult.pushed).reduce((a, b) => a + b, 0)} · pulled ${Object.values(syncResult.pulled).reduce((a, b) => a + b, 0)}`
-                  : `ERR ${syncResult.errors[0]}`}
-              </Text>
-            )}
-          </View>
-        </Panel>
-      ) : null}
 
 
       <OnboardingModal
@@ -732,48 +354,11 @@ const styles = StyleSheet.create({
     gap: gap.g4,
     paddingBottom: gap.g6,
   },
-  rojControls: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: gap.g2,
-    alignItems: 'center',
-    marginBottom: gap.g3,
-  },
   dateInput: {
     width: 150,
   },
-  col11: {
-    flex: 1.1,
-    minWidth: 0,
-  },
-  col10: {
-    flex: 1,
-    minWidth: 0,
-  },
-  col09: {
-    flex: 0.9,
-    minWidth: 0,
-    alignItems: 'flex-end',
-  },
-  col06: {
-    flex: 0.6,
-    minWidth: 0,
-    alignItems: 'flex-end',
-  },
-  flex1: {
-    flex: 1,
-    minWidth: 0,
-  },
-  stampColor: {
-    color: colors.stamp,
-    textDecorationLine: 'underline',
-  },
   muted: {
     color: colors.ink3,
-  },
-  summarySection: {
-    marginTop: gap.g4,
-    gap: gap.g1,
   },
   fieldsGrid: {
     gap: gap.g3,
@@ -835,11 +420,5 @@ const styles = StyleSheet.create({
   iconOnlyBtn: {
     minWidth: 36,
     paddingHorizontal: gap.g2,
-  },
-  syncOk: {
-    color: colors.ok,
-  },
-  syncErr: {
-    color: colors.stamp,
   },
 });

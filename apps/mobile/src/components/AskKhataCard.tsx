@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { MicIcon } from './Icons';
 import {
   ExpoSpeechRecognitionModule,
   useSpeechRecognitionEvent,
@@ -137,9 +138,15 @@ export function AskKhataCard({
           style={[styles.micBtn, listening && styles.micBtnActive, busy && styles.micBtnBusy]}
           accessibilityLabel={listening ? 'Stop listening' : question.trim() ? (isHi ? 'पूछें' : 'Ask') : (isHi ? 'आवाज़ से पूछें' : 'Ask by voice')}
         >
-          <Text style={[textStyles.labelEn, styles.micIcon, listening && styles.micIconActive]}>
-            {busy ? '…' : listening ? '[]' : question.trim() ? '→' : 'mic'}
-          </Text>
+          {busy ? (
+            <Text style={[textStyles.labelEn, styles.micIcon]}>{'…'}</Text>
+          ) : listening ? (
+            <Text style={[textStyles.labelEn, styles.micIcon, styles.micIconActive]}>{'[]'}</Text>
+          ) : question.trim() ? (
+            <Text style={[textStyles.labelEn, styles.micIcon]}>{'→'}</Text>
+          ) : (
+            <MicIcon size={18} color={colors.ink} />
+          )}
         </Pressable>
       </View>
 

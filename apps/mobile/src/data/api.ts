@@ -17,6 +17,7 @@ import {
   DEFAULT_LLM_TIMEOUT_MS,
   getConfiguredAiBackendUrl,
   getConfiguredGeminiApiKey,
+  getGeminiApiKeys,
   getIstDate,
   isLlmConfigured,
   resolveGeminiModel,
@@ -139,9 +140,11 @@ async function resolveLlmConfig(db: DbAdapter) {
   const androidSettings = await getAndroidSettings(db);
   const backendUrl = getConfiguredAiBackendUrl();
   const apiKey = getConfiguredGeminiApiKey();
+  const apiKeys = getGeminiApiKeys();
   return {
     llmAssistEnabled: true,
     apiKey,
+    apiKeys,
     backendUrl,
     llmModel: resolveGeminiModel(androidSettings.aiModel),
     llmTimeoutMs: DEFAULT_LLM_TIMEOUT_MS,

@@ -30,6 +30,8 @@ export const DEFAULT_ANDROID_SETTINGS: AndroidSettings = {
 export interface LlmConfig {
   llmAssistEnabled: boolean;
   apiKey?: string;
+  /** All available API keys for rotation; falls back to [apiKey] when absent. */
+  apiKeys?: string[];
   backendUrl?: string;
   llmModel: string;
   llmTimeoutMs: number;
@@ -43,6 +45,18 @@ export function getConfiguredGeminiApiKey(): string {
   const raw = (process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '').trim();
   if (!raw || PLACEHOLDER_CONFIG_RE.test(raw)) return '';
   return raw;
+}
+
+/** Returns all configured Gemini API keys (primary + _1 + _2), skipping blanks/placeholders. */
+export function getGeminiApiKeys(): string[] {
+  const candidates = [
+    process.env.EXPO_PUBLIC_GEMINI_API_KEY,
+    process.env.EXPO_PUBLIC_GEMINI_API_KEY_1,
+    process.env.EXPO_PUBLIC_GEMINI_API_KEY_2,
+  ];
+  return candidates
+    .map((k) => (k ?? '').trim())
+    .filter((k) => k.length > 0 && !PLACEHOLDER_CONFIG_RE.test(k));
 }
 
 /** API key for the RAG pipeline (embeddings + LLM answering). Falls back to main Gemini key. */

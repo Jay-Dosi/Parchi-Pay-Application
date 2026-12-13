@@ -180,6 +180,14 @@ export function EyeOffIcon({ size = 18, color = colors.ink3 }: IconProps) {
   );
 }
 
+export function ChevronIcon({ size = 16, color = colors.ink, up = false }: IconProps & { up?: boolean }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      {up ? <Polyline points="18,15 12,9 6,15" /> : <Polyline points="6,9 12,15 18,9" />}
+    </Svg>
+  );
+}
+
 export function DashedRule({ width = '100%', color = colors.ink }: { width?: number | string; color?: string }) {
   return (
     <Svg width={width} height={2} viewBox="0 0 400 2" preserveAspectRatio="none">
