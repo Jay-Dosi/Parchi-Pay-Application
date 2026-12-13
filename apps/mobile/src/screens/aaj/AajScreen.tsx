@@ -189,6 +189,7 @@ export function AajScreen() {
   const stopIndicOfflineSessionRef = useRef<() => Promise<void>>(async () => {});
   const manuallyListeningRef = useRef(false);
   const autoRestartMicRef = useRef<() => void>(() => {});
+  const autoRestartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Confirm, Guard, Read-Back & Payment Clock state
   const [confirmSheetOpen, setConfirmSheetOpen] = useState(false);
@@ -242,6 +243,11 @@ export function AajScreen() {
         clearTimeout(indicSilenceTimerRef.current);
         indicSilenceTimerRef.current = null;
       }
+      if (autoRestartTimerRef.current) {
+        clearTimeout(autoRestartTimerRef.current);
+        autoRestartTimerRef.current = null;
+      }
+      manuallyListeningRef.current = false;
       if (pendingFallbackTimerRef.current) {
         clearTimeout(pendingFallbackTimerRef.current);
         pendingFallbackTimerRef.current = null;
@@ -829,15 +835,11 @@ export function AajScreen() {
 
   // Keep restart closure fresh each render so onEnd always uses current settings/farmers
   autoRestartMicRef.current = () => {
-    if (!manuallyListeningRef.current) {
-      setListening(false);
-      setMicOwner(null);
-      setMicLevel(0);
-      return;
-    }
+    if (!manuallyListeningRef.current) return;
     const farmerContextual = farmers
       .flatMap((f) => [f.nameEn, f.nameHi, f.village])
       .filter(Boolean);
+    sttAiSeqRef.current += 1;
     sessionTranscriptRef.current = '';
     setMicOwner('aaj');
     setListening(true);
@@ -878,11 +880,9 @@ export function AajScreen() {
       }
       if (indicRecordingRef.current) return;
       const wasManualSession = manuallyListeningRef.current;
-      if (!wasManualSession) {
-        setListening(false);
-        setMicOwner(null);
-        setMicLevel(0);
-      }
+      setListening(false);
+      setMicOwner(null);
+      setMicLevel(0);
       const finalText = rawTextRef.current.trim();
       if (finalText) {
         console.info('[VoiceRecognition] STT session ended', { text: finalText.slice(0, 120) });
@@ -896,7 +896,10 @@ export function AajScreen() {
       }
       promptMissingFollowUp(finalText);
       if (wasManualSession) {
-        setTimeout(() => autoRestartMicRef.current(), 300);
+        autoRestartTimerRef.current = setTimeout(() => {
+          autoRestartTimerRef.current = null;
+          autoRestartMicRef.current();
+        }, 300);
       }
     },
     onError: (code, message) => {
@@ -1418,6 +1421,10 @@ export function AajScreen() {
   }
 
   async function beginMicCapture() {
+    if (autoRestartTimerRef.current) {
+      clearTimeout(autoRestartTimerRef.current);
+      autoRestartTimerRef.current = null;
+    }
     if (indicBusy || indicRecordingRef.current || listening) return;
     manuallyListeningRef.current = true;
     sttAiSeqRef.current += 1;

@@ -23,7 +23,7 @@ export function TopBar({ settings, todayDate, todayCount, isDemo = false, onTogg
     (isHi ? settings.mandiNameHi : settings.mandiNameEn).trim() ||
     (isHi ? settings.mandiNameEn : settings.mandiNameHi).trim();
 
-  const profileBadge = isDemo ? 'Demo' : null;
+  const profileBadge = settings.profile === 'mp' ? 'MP Strict' : isDemo ? 'Demo' : null;
 
   return (
     <View style={[styles.bar, { paddingTop: Math.max(insets.top, gap.g2) }]}>

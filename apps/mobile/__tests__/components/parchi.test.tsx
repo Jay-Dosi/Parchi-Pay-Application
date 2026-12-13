@@ -542,7 +542,7 @@ describe('Parchi-Pay Component Tests', () => {
     expect(getByText(dict.aaj.settlementTitle)).toBeTruthy();
   });
 
-  it('supports hold-to-speak mic gesture and 8-second silence auto-stop threshold', async () => {
+  it('supports tap-to-toggle mic and 5-second silence auto-stop threshold (native STT)', async () => {
     expect(SILENCE_AUTO_STOP_MS).toBe(5_000);
 
     const prevOffline = mockAppState.androidSettings.offlineMic;
@@ -612,7 +612,7 @@ describe('Parchi-Pay Component Tests', () => {
         listeners['end']?.();
       });
 
-      // Hold-to-speak (>=350ms) stops automatically on release
+      // Tap-to-toggle: pressing while mic is off starts it; pressing while on stops it
       startMock.mockClear();
       stopMock.mockClear();
       await act(async () => {
@@ -622,6 +622,7 @@ describe('Parchi-Pay Component Tests', () => {
         await Promise.resolve();
         await Promise.resolve();
       });
+      // Releasing after a long hold does NOT stop — mic stays on
       await act(async () => {
         jest.advanceTimersByTime(450);
       });
@@ -629,6 +630,12 @@ describe('Parchi-Pay Component Tests', () => {
         fireEvent(micBtn, 'pressOut');
       });
       expect(startMock).toHaveBeenCalledTimes(1);
+      expect(stopMock).not.toHaveBeenCalled();
+      // Second tap (pressIn while active) stops the mic
+      await act(async () => {
+        fireEvent(micBtn, 'pressIn');
+        fireEvent(micBtn, 'pressOut');
+      });
       expect(stopMock).toHaveBeenCalledTimes(1);
     } finally {
       jest.useRealTimers();
