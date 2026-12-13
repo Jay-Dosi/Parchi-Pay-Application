@@ -341,7 +341,7 @@ export const api = {
       currentValues,
     });
     if (!res.ok) {
-      if (res.code === 'key_not_set') {
+      if ('code' in res && res.code === 'key_not_set') {
         throw new ApiError(503, 'key_not_set', 'AI assist key not set');
       }
       throw new ApiError(502, 'unavailable', 'AI assist unavailable');

@@ -24,7 +24,14 @@ import { useAppState } from '../../state/AppStateContext';
 import { colors, gap } from '../../theme/tokens';
 import { textStyles } from '../../theme/typography';
 
-export function parseVerifyQrPayload(raw: string): { slipNo?: string; code?: string } | null {
+export interface ForeignQrData {
+  farmerDisplay?: string;
+  commodity?: string;
+  payablePaise?: number;
+  traderName?: string;
+}
+
+export function parseVerifyQrPayload(raw: string): { slipNo?: string; code?: string; foreign?: ForeignQrData } | null {
   try {
     const trimmed = raw.trim();
     const qIdx = trimmed.indexOf('?');
@@ -32,7 +39,16 @@ export function parseVerifyQrPayload(raw: string): { slipNo?: string; code?: str
       const sp = new URLSearchParams(trimmed.slice(qIdx + 1));
       const slipNo = sp.get('slip') ?? sp.get('slipNo') ?? undefined;
       const code = sp.get('code') ?? undefined;
-      if (slipNo || code) return { slipNo, code };
+      if (slipNo || code) {
+        const pRaw = sp.get('p');
+        const foreign: ForeignQrData = {
+          farmerDisplay: sp.get('fn') ?? undefined,
+          commodity: sp.get('c') ?? undefined,
+          payablePaise: pRaw ? parseInt(pRaw, 10) : undefined,
+          traderName: sp.get('t') ?? undefined,
+        };
+        return { slipNo, code, foreign };
+      }
     }
   } catch {
     // ignore
@@ -53,6 +69,7 @@ export function VerifyScreen({ embedded = false }: { embedded?: boolean }) {
   const [pakkiResult, setPakkiResult] = useState<PakkiParchiVerificationResult | null>(null);
   const [pakkiSig, setPakkiSig] = useState('');
   const [result, setResult] = useState<VerifySlipResult | null>(null);
+  const [foreignQrData, setForeignQrData] = useState<ForeignQrData | null>(null);
   const [loading, setLoading] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
@@ -77,8 +94,9 @@ export function VerifyScreen({ embedded = false }: { embedded?: boolean }) {
     }
   }, [route.params?.slip, route.params?.slipNo, route.params?.code]);
 
-  async function runVerify(sn: string, cd: string) {
+  async function runVerify(sn: string, cd: string, foreign?: ForeignQrData) {
     setLoading(true);
+    if (foreign) setForeignQrData(foreign);
     try {
       const res = await api.verifySlip(sn, cd);
       setResult(res);
@@ -189,6 +207,15 @@ export function VerifyScreen({ embedded = false }: { embedded?: boolean }) {
                 <Text style={textStyles.mono}>
                   {pakkiResult.payload.slipNo} · {pakkiResult.payload.farmerDisplay} · Payable {formatINR(pakkiResult.payload.payablePaise)}
                 </Text>
+                {pakkiResult.payload.issuer?.firmNameHi || pakkiResult.payload.issuer?.firmNameEn ? (
+                  <Text style={textStyles.labelEn}>
+                    {boot.settings.uiLang === 'hi' ? 'व्यापारी: ' : 'Trader: '}
+                    {boot.settings.uiLang === 'hi'
+                      ? (pakkiResult.payload.issuer.firmNameHi || pakkiResult.payload.issuer.firmNameEn)
+                      : (pakkiResult.payload.issuer.firmNameEn || pakkiResult.payload.issuer.firmNameHi)}
+                    {pakkiResult.payload.issuer.licenceNo ? ` (${pakkiResult.payload.issuer.licenceNo})` : ''}
+                  </Text>
+                ) : null}
                 <Text style={textStyles.labelEn}>
                   {PAKKI_PARCHI_TRUST_BOUNDARIES.provesEn} {PAKKI_PARCHI_TRUST_BOUNDARIES.doesNotProveEn.join(' ')}
                 </Text>
@@ -213,7 +240,7 @@ export function VerifyScreen({ embedded = false }: { embedded?: boolean }) {
       )}
 
       {result && (
-        <Banner variant={result.valid ? 'ok' : 'stamp'} style={styles.resultBox}>
+        <Banner variant={result.valid ? 'ok' : result.mismatch === 'slip_not_found' && foreignQrData ? 'warn' : 'stamp'} style={styles.resultBox}>
           {result.valid ? (
             <View>
               <Text style={textStyles.okText}>
@@ -224,6 +251,35 @@ export function VerifyScreen({ embedded = false }: { embedded?: boolean }) {
                 {result.grams ? formatWeightEn(result.grams) : ''} · Gross{' '}
                 {result.gross !== undefined ? formatINR(result.gross) : ''} · Payable{' '}
                 {result.payable !== undefined ? formatINR(result.payable) : ''}
+              </Text>
+            </View>
+          ) : result.mismatch === 'slip_not_found' && foreignQrData ? (
+            <View style={styles.form}>
+              <Text style={textStyles.bodyBold}>
+                {boot.settings.uiLang === 'hi'
+                  ? 'यह पर्ची इस खाते में नहीं है — दूसरे व्यापारी की पर्ची'
+                  : 'Parchi not in this account — from another trader'}
+              </Text>
+              {foreignQrData.traderName ? (
+                <Text style={textStyles.labelEn}>
+                  {boot.settings.uiLang === 'hi' ? 'व्यापारी: ' : 'Trader: '}{foreignQrData.traderName}
+                </Text>
+              ) : null}
+              {foreignQrData.farmerDisplay ? (
+                <Text style={textStyles.mono}>
+                  {boot.settings.uiLang === 'hi' ? 'किसान: ' : 'Farmer: '}{foreignQrData.farmerDisplay}
+                </Text>
+              ) : null}
+              {(foreignQrData.commodity || foreignQrData.payablePaise !== undefined) ? (
+                <Text style={textStyles.mono}>
+                  {foreignQrData.commodity ? `${foreignQrData.commodity} · ` : ''}
+                  {foreignQrData.payablePaise !== undefined ? `Payable ${formatINR(foreignQrData.payablePaise)}` : ''}
+                </Text>
+              ) : null}
+              <Text style={textStyles.labelEn}>
+                {boot.settings.uiLang === 'hi'
+                  ? 'QR से पढ़ी गई जानकारी — मूल व्यापारी के उपकरण पर सत्यापन होगा'
+                  : 'Details read from QR · Verify on the original trader\'s device for full authentication'}
               </Text>
             </View>
           ) : (
@@ -253,7 +309,7 @@ export function VerifyScreen({ embedded = false }: { embedded?: boolean }) {
                 setScannerOpen(false);
                 setSlipNo(parsed.slipNo);
                 setCode(parsed.code);
-                void runVerify(parsed.slipNo, parsed.code);
+                void runVerify(parsed.slipNo, parsed.code, parsed.foreign);
               }
             }}
           />

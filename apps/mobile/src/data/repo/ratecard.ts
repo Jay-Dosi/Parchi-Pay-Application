@@ -89,10 +89,7 @@ export async function saveRateCard(
   const createdAt = new Date().toISOString();
   const settings = await getSettings(db);
   const card: RateCard = applyProfileToRateCard(
-    {
-      id,
-      ...parsed.data,
-    },
+    { id, ...parsed.data } as RateCard,
     settings.profile,
   );
 

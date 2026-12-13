@@ -287,10 +287,11 @@ export function createAssistServer(cfg: ServerConfig = {}): Server {
       };
       const result = await callGeminiSchemaMatch(typed, resolveCfg());
       if (!result.ok) {
-        sendJson(res, result.statusCode, {
+        const failure = result as { ok: false; statusCode: number; code: string; error: string };
+        sendJson(res, failure.statusCode, {
           ok: false,
-          code: result.code,
-          error: result.error,
+          code: failure.code,
+          error: failure.error,
         });
         return;
       }

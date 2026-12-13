@@ -16,8 +16,6 @@ interface TopBarProps {
 export function TopBar({ settings, todayDate, todayCount, isDemo = false, onToggleLang }: TopBarProps) {
   const insets = useSafeAreaInsets();
   const isHi = settings.uiLang === 'hi';
-  const isStrictMp = settings.profile === 'mp';
-
   const firmName =
     (isHi ? settings.firmNameHi : settings.firmNameEn).trim() ||
     (isHi ? settings.firmNameEn : settings.firmNameHi).trim();
@@ -25,11 +23,7 @@ export function TopBar({ settings, todayDate, todayCount, isDemo = false, onTogg
     (isHi ? settings.mandiNameHi : settings.mandiNameEn).trim() ||
     (isHi ? settings.mandiNameEn : settings.mandiNameHi).trim();
 
-  const profileBadge = isDemo
-    ? 'Demo'
-    : isStrictMp
-      ? isHi ? 'MP सख्त नियम' : 'MP Strict'
-      : null;
+  const profileBadge = isDemo ? 'Demo' : null;
 
   return (
     <View style={[styles.bar, { paddingTop: Math.max(insets.top, gap.g2) }]}>
@@ -91,13 +85,8 @@ export function TopBar({ settings, todayDate, todayCount, isDemo = false, onTogg
             {isHi ? 'पर्ची' : todayCount === 1 ? 'slip' : 'slips'}
           </Text>
           {profileBadge ? (
-            <View style={[styles.profileChip, isStrictMp && !isDemo ? styles.profileChipStrict : styles.profileChipDemo]}>
-              <Text
-                style={[
-                  styles.profileChipText,
-                  isStrictMp && !isDemo ? styles.profileChipTextStrict : styles.profileChipTextDemo,
-                ]}
-              >
+            <View style={[styles.profileChip, styles.profileChipDemo]}>
+              <Text style={[styles.profileChipText, styles.profileChipTextDemo]}>
                 {profileBadge}
               </Text>
             </View>
@@ -180,10 +169,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.warnSoft,
     borderColor: colors.warnRule,
   },
-  profileChipStrict: {
-    backgroundColor: colors.stampSoft,
-    borderColor: colors.stampRule,
-  },
   profileChipText: {
     fontFamily: fonts.sansBold,
     fontSize: 11,
@@ -191,9 +176,6 @@ const styles = StyleSheet.create({
   },
   profileChipTextDemo: {
     color: colors.warn,
-  },
-  profileChipTextStrict: {
-    color: colors.stamp,
   },
   langToggle: {
     flexDirection: 'row',

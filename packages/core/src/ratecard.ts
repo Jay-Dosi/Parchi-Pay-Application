@@ -18,6 +18,27 @@ export const DEFAULT_COMMODITIES: CommodityDef[] = [
   { key: 'tuar', labelHi: 'तुअर', labelEn: 'Pigeon pea', aliases: ['arhar', 'tuar', 'toor', 'tur', 'अरहर', 'तूर', 'तुवर'], sampleBhavPaise: 780000 },
   { key: 'moong', labelHi: 'मूंग', labelEn: 'Moong', aliases: ['moong', 'mung', 'मूँग', 'मूग'], sampleBhavPaise: 740000 },
   { key: 'urad', labelHi: 'उड़द', labelEn: 'Urad', aliases: ['urad', 'udad', 'उदड़', 'उड़त'], sampleBhavPaise: 710000 },
+  {
+    key: 'aalu',
+    labelHi: 'आलू',
+    labelEn: 'Potato',
+    aliases: ['potato', 'aalu', 'alu', 'aloo', 'आलू', 'आलु'],
+    sampleBhavPaise: 70000,
+  },
+  {
+    key: 'tamatar',
+    labelHi: 'टमाटर',
+    labelEn: 'Tomato',
+    aliases: ['tomato', 'tamatar', 'tmatr', 'टोमेटो'],
+    sampleBhavPaise: 80000,
+  },
+  {
+    key: 'palak',
+    labelHi: 'पालक',
+    labelEn: 'Spinach',
+    aliases: ['spinach', 'palak', 'palag', 'पालक'],
+    sampleBhavPaise: 30000,
+  },
 ];
 
 export const DEFAULT_INDORE_RATE_CARD: RateCard = {

@@ -182,6 +182,7 @@ export function AajScreen() {
   const pendingFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fallbackAttemptedRef = useRef(false);
   const sessionTranscriptRef = useRef('');
+  const isCorrectionSpeakRef = useRef(false);
   const micStartingRef = useRef(false);
   const micWasActiveAtPressInRef = useRef(false);
   const micPressStartAtRef = useRef(0);
@@ -702,9 +703,10 @@ export function AajScreen() {
 
   function applyVoiceTranscript(transcript: string) {
     setFromMic(true);
+    const sep = isCorrectionSpeakRef.current ? '\n' : ' ';
     const nextText =
       micIsFollowUpRef.current && micBaseTextRef.current
-        ? `${micBaseTextRef.current} ${transcript}`.trim()
+        ? `${micBaseTextRef.current}${sep}${transcript}`.trim()
         : transcript;
     rawTextRef.current = nextText;
     setRawText(nextText);
@@ -819,7 +821,13 @@ export function AajScreen() {
         console.info('[AI4Bharat] Transcript ready', { text: text.slice(0, 120) });
         applyVoiceTranscript(text);
         setMicStatusNote(adict.indicFallbackUsed);
-        void runGeminiFirstOnStt(rawTextRef.current, 'ai4bharat');
+        if (isCorrectionSpeakRef.current) {
+          isCorrectionSpeakRef.current = false;
+          lastGeminiMatchedTextRef.current = '';
+          void runGeminiFirstOnStt(rawTextRef.current, 'correction_recheck');
+        } else {
+          void runGeminiFirstOnStt(rawTextRef.current, 'ai4bharat');
+        }
         promptMissingFollowUp(rawTextRef.current.trim());
       } else {
         setMicErrorNote(adict.micNoSpeechNote);
@@ -841,7 +849,7 @@ export function AajScreen() {
     onTranscript: (transcript, isFinal) => {
       sessionTranscriptRef.current = transcript;
       applyVoiceTranscript(transcript);
-      if (isFinal && transcript.trim()) {
+      if (isFinal && transcript.trim() && !isCorrectionSpeakRef.current) {
         console.info('[VoiceRecognition] Final transcript received', { text: transcript.slice(0, 120) });
         void runGeminiFirstOnStt(rawTextRef.current, 'stt_final');
       }
@@ -861,7 +869,13 @@ export function AajScreen() {
       const finalText = rawTextRef.current.trim();
       if (finalText) {
         console.info('[VoiceRecognition] STT session ended', { text: finalText.slice(0, 120) });
-        void runGeminiFirstOnStt(finalText, 'stt_end');
+        if (isCorrectionSpeakRef.current) {
+          isCorrectionSpeakRef.current = false;
+          lastGeminiMatchedTextRef.current = '';
+          void runGeminiFirstOnStt(finalText, 'correction_recheck');
+        } else {
+          void runGeminiFirstOnStt(finalText, 'stt_end');
+        }
       }
       promptMissingFollowUp(finalText);
     },
@@ -1588,6 +1602,7 @@ export function AajScreen() {
       onSettlementConfirmed(created);
       resetDraftForm();
       navigation.navigate('Slip', { settlementId: created.id });
+      void api.rebuildKhataIndex();
     } catch (err) {
       setConfirmError(err instanceof ApiError ? err.message : String(err));
     } finally {
@@ -1637,7 +1652,10 @@ export function AajScreen() {
     const name = pendingNewCommodity;
     if (!name) return;
     const key = name.toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '');
-    if (!key) return;
+    if (!key) {
+      setPendingNewCommodity(null);
+      return;
+    }
     const commodity = { key, labelEn: name, labelHi: name };
     try {
       await api.addCommodity(commodity);
@@ -1839,7 +1857,7 @@ export function AajScreen() {
           ? `${dict.aaj.reissuingNote} ${supersedesTarget.slipNo}`
           : settings.profile === 'demo'
             ? 'DEMO'
-            : 'MP STRICT'
+            : undefined
       }
       style={styles.compactCard}
       right={
@@ -2052,7 +2070,7 @@ export function AajScreen() {
                 }
                 variant={listening ? 'primary' : 'secondary'}
                 size="sm"
-                disabled={indicBusy && !listening}
+                disabled={indicBusy || indicRecording}
                 icon={
                   listening ? undefined : (
                     <MicIcon size={15} color={colors.ink} />
@@ -2064,6 +2082,7 @@ export function AajScreen() {
                     setListening(false);
                     setMicOwner(null);
                   } else {
+                    isCorrectionSpeakRef.current = true;
                     followUpPendingRef.current = true;
                     void beginMicCapture();
                   }
@@ -2101,12 +2120,12 @@ export function AajScreen() {
                   <Text style={styles.aiSuggestionText}>{`-Nagad`}</Text>
                 )}
                 {aiSuggestion.deductions?.map((d) => (
-                  <Text key={`ai_ded_${d.key}`} style={styles.aiSuggestionText}>
-                    {d.action === 'remove'
-                      ? `-${d.key}`
-                      : `${d.key}${d.rate !== undefined ? `: ${d.rate}` : ''}`}
-                  </Text>
-                ))}
+                      <Text key={`ai_ded_raw_${d.key}`} style={styles.aiSuggestionText}>
+                        {d.action === 'remove'
+                          ? `-${d.key}`
+                          : `${d.key}${d.rate !== undefined ? `: ₹${d.rate}` : ''}`}
+                      </Text>
+                    ))}
               </View>
             </View>
           </Banner>

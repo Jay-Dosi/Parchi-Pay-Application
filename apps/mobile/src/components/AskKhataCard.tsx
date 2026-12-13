@@ -6,7 +6,7 @@ import {
   useSpeechRecognitionEvent,
 } from 'expo-speech-recognition';
 import { api, type KhataQaResult } from '../data/api';
-import { colors, gap } from '../theme/tokens';
+import { colors, fonts, gap } from '../theme/tokens';
 import { textStyles } from '../theme/typography';
 import { speakPrompt } from '../voice/readback';
 import { Banner } from './Banner';
@@ -53,8 +53,8 @@ export function AskKhataCard({
     try {
       const res = await api.askKhata(q);
       setResult(res);
-      const reply = isHi ? res.answerHi : res.answerEn;
-      speakPrompt(reply, speechLang, res.answerEn);
+      const spokenText = speechLang === 'hi-IN' ? res.answerHi : res.answerEn;
+      speakPrompt(spokenText, speechLang, res.answerEn);
     } catch {
       setResult({
         intent: 'AMBIGUOUS',
@@ -125,6 +125,16 @@ export function AskKhataCard({
           }
           onSubmitEditing={() => { if (question.trim()) void runQuestion(question); }}
         />
+        {question.length > 0 && (
+          <Pressable
+            onPress={() => { setQuestion(''); setResult(null); }}
+            style={styles.clearBtn}
+            accessibilityLabel={isHi ? 'मिटाएं' : 'Clear'}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
+          >
+            <Text style={styles.clearBtnText}>{'x'}</Text>
+          </Pressable>
+        )}
         <Pressable
           onPress={() => {
             if (listening) {
@@ -189,6 +199,22 @@ const styles = StyleSheet.create({
   },
   flex: {
     flex: 1,
+  },
+  clearBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.paper,
+    borderWidth: 1,
+    borderColor: colors.rule,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clearBtnText: {
+    fontFamily: fonts.sans,
+    fontSize: 15,
+    lineHeight: 20,
+    color: colors.ink2,
   },
   micBtn: {
     width: 42,

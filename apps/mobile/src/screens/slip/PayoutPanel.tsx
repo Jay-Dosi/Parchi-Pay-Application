@@ -348,7 +348,7 @@ export function PayoutPanel({
                           ifsc: bankIfscs[chunk.id] ?? '',
                         });
                         if (!res.ok) {
-                          setErrorMsg(res.error);
+                          setErrorMsg('error' in res ? (res.error as string) : 'Validation error');
                           return;
                         }
                         bankDetails = res.details;

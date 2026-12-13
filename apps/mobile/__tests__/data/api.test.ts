@@ -35,7 +35,7 @@ describe('On-device Data Layer API', () => {
 
     const boot = await api.bootstrap();
     expect(boot.farmers.length).toBe(11);
-    expect(boot.commodities.length).toBe(11);
+    expect(boot.commodities.length).toBe(14);
     expect(boot.rateCard.mandiName).toContain('Indore');
     expect(boot.llm.configured).toBe(false);
   });

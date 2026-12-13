@@ -178,7 +178,7 @@ export async function runLlmAssistParse(
         return { ok: false, code: 'unavailable' };
       }
 
-      const suggestion = sanitizeAssistSuggestion(parsed.data, context);
+      const suggestion = sanitizeAssistSuggestion(parsed.data as AssistSuggestion, context);
       console.info('[Gemini] Schema filled', {
         model: body.model?.trim() || model,
         route: 'backend',
@@ -302,7 +302,7 @@ export async function runLlmAssistParse(
       });
       return {
         ok: true,
-        suggestion: parsed.data,
+        suggestion: parsed.data as AssistSuggestion,
         provider: 'gemini',
         model,
       };

@@ -153,7 +153,7 @@ export const ReviewTable = React.memo(function ReviewTable({
       commodities.map((c) => ({
         value: c.key,
         label: uiLang === 'hi' ? `${c.labelHi} / ${c.labelEn}` : c.labelEn,
-        sublabel: c.sampleBhavPaise ? `~${formatINR(c.sampleBhavPaise, { showDecimals: false })}/q` : undefined,
+        sublabel: undefined,
       })),
     [commodities, uiLang],
   );

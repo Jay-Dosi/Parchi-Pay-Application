@@ -151,10 +151,10 @@ ${farmerLines}
 ${currentValuesSection}
 STRICT RULES:
 1. Main schemas:
-   - Kisaan: Only set "farmerId" from the list above when BOTH name matches cleanly and (if duplicate names exist in different villages) the village in the transcript matches. If multiple farmers share the name and no village is given, OMIT "farmerId" and set "farmerName" only. NEVER force-match similar but distinct personal names (e.g. Rajesh != Ramesh, Rohan != Mohan).
-   - Mal: Set "commodity" to an exact key from ACTIVE COMMODITIES.
-   - Quantity: Extract "quintals", "kilos", and integer "bags" (bori/katta) accurately. Do not convert bags to quintals unless stated.
-   - Bhav: Extract "bhavRupees" as rupees per quintal.
+   - Kisaan: Extract farmerName from both direct mentions ("Ram ka", "Ram bhai") AND possessive/source phrases ("Ram ke yahan se aaya", "X के यहां से आया", "X ke maal"). Only set "farmerId" from the list above when BOTH name matches cleanly and (if duplicate names exist in different villages) the village in the transcript matches. If multiple farmers share the name and no village is given, OMIT "farmerId" and set "farmerName" only. NEVER force-match similar but distinct personal names (e.g. Rajesh != Ramesh, Rohan != Mohan).
+   - Mal: Set "commodity" to an exact key from ACTIVE COMMODITIES. If the spoken commodity is NOT in the list, return its spoken name verbatim — do NOT substitute a different commodity key (e.g. if "आलू" is spoken but not in the list, return "आलू", not "gehu" or any other key).
+   - Quantity: Extract "quintals", "kilos", and integer "bags" (bori/katta) accurately. Do not convert bags to quintals unless stated. Hindi indicators: "क्विंटल" = quintals, "किलो/किलोग्राम" = kilos, "बोरी/बोरा/कट्टा" = bags.
+   - Bhav: Extract "bhavRupees" as rupees per quintal. Hindi indicators: "भाव", "प्रति क्विंटल भाव", "X रुपये भाव", "X/क्विंटल", "X का भाव".
    - Cash: "nagad diya / cash / peshgi diya" -> "cashAdvanceRupees" (in ₹); "bina nagad / nagad hata do" -> "removeCash": true.
 2. Rate Card / Dar schemas:
    - Inspect EVERY spoken deduction/charge/cess/weight-cut and match to an exact key from ACTIVE RATE CARD / DAR HEADS above.
@@ -176,7 +176,26 @@ STRICT RULES:
    - Apply same logic for quintals, kilos, bags, cashAdvanceRupees.
    - If no current value exists for the field being adjusted, treat as an absolute set.
    - Never emit a negative value; floor at 0.
-4. Never guess or fabricate missing fields. Omit any schema not present in the transcript.`;
+4. Never guess or fabricate missing fields. Omit any schema not present in the transcript.
+
+FEW-SHOT EXAMPLES (Hindi/Devanagari — always extract these patterns):
+Transcript: "सोयाबीन 50 क्विंटल ₹4650 प्रति क्विंटल भाव"
+Output: {"commodity":"soyabean","quintals":50,"bhavRupees":4650}
+
+Transcript: "राम का गेहूं बीस क्विंटल 2200 भाव"
+Output: {"farmerName":"राम","commodity":"gehu","quintals":20,"bhavRupees":2200}
+
+Transcript: "राम के यहां से आया गेहूं 10 क्विंटल 2200 भाव"
+Output: {"farmerName":"राम","commodity":"gehu","quintals":10,"bhavRupees":2200}
+
+Transcript: "प्याज 15 क्विंटल 1800 रुपये भाव"
+Output: {"commodity":"pyaz","quintals":15,"bhavRupees":1800}
+
+Transcript: "आलू 50 क्विंटल ₹700 प्रति क्विंटल भाव"
+Output: {"commodity":"aalu","quintals":50,"bhavRupees":700}
+
+Transcript: "आलू 4600 प्रति क्विंटल के भाव से रामलाल के यहां से 42 क्विंटल लाया"
+Output: {"farmerName":"रामलाल","commodity":"aalu","quintals":42,"bhavRupees":4600}`;
 }
 
 function resolveCommodityKey(raw: string | undefined, commodities: CommodityDef[]): string | undefined {

@@ -62,7 +62,7 @@ const linking: LinkingOptions<RootTabParamList> = {
 
 function AajStack() {
   return (
-    <AajStackNav.Navigator screenOptions={{ headerShown: false, animation: 'none' }}>
+    <AajStackNav.Navigator id="AajStack" screenOptions={{ headerShown: false, animation: 'none' }}>
       <AajStackNav.Screen name="AajMain" component={AajScreen} />
       <AajStackNav.Screen name="Slip" component={SlipScreen} />
     </AajStackNav.Navigator>
@@ -71,7 +71,7 @@ function AajStack() {
 
 function HisaabStack() {
   return (
-    <HisaabStackNav.Navigator screenOptions={{ headerShown: false, animation: 'none' }}>
+    <HisaabStackNav.Navigator id="HisaabStack" screenOptions={{ headerShown: false, animation: 'none' }}>
       <HisaabStackNav.Screen name="HisaabMain" component={HisaabScreen} />
       <HisaabStackNav.Screen name="SelfTest" component={SelfTestScreen} />
     </HisaabStackNav.Navigator>
@@ -80,7 +80,7 @@ function HisaabStack() {
 
 function VerifyStack() {
   return (
-    <VerifyStackNav.Navigator screenOptions={{ headerShown: false, animation: 'none' }}>
+    <VerifyStackNav.Navigator id="VerifyStack" screenOptions={{ headerShown: false, animation: 'none' }}>
       <VerifyStackNav.Screen name="VerifyMain" component={VerifyScreen} />
     </VerifyStackNav.Navigator>
   );
@@ -198,6 +198,7 @@ export function AppNavigator() {
           }}
         >
           <Tab.Navigator
+            id="RootTabs"
             initialRouteName="AajTab"
             screenOptions={{
               headerShown: false,

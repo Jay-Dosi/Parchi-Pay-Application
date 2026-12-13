@@ -102,7 +102,14 @@ export async function buildSlipHtml(opts: {
   const [y, m, d] = settlement.mandiDate.split('-');
   const displayDate = y && m && d ? `${d}-${m}-${y}` : settlement.mandiDate;
 
-  const verifyUri = `parchipay://verify?slip=${encodeURIComponent(settlement.slipNo)}&code=${encodeURIComponent(settlement.verifyCode)}`;
+  const farmerShort = farmer ? (farmer.nameHi || farmer.nameEn).slice(0, 30) : '';
+  const traderShort = (settings.firmNameHi || settings.firmNameEn).slice(0, 30);
+  const basicQrParams = new URLSearchParams({ slip: settlement.slipNo, code: settlement.verifyCode });
+  if (farmerShort) basicQrParams.set('fn', farmerShort);
+  basicQrParams.set('c', settlement.commodity);
+  basicQrParams.set('p', String(settlement.lines.payable));
+  if (traderShort) basicQrParams.set('t', traderShort);
+  const verifyUri = `parchipay://verify?${basicQrParams.toString()}`;
   const qrSvg = isThermal ? '' : buildQrSvg(verifyUri, 64);
 
   const dedRows = settlement.lines.deductions
