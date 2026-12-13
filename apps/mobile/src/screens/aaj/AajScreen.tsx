@@ -62,7 +62,6 @@ import {
   ensureMicPermission,
   MANDI_CONTEXTUAL_STRINGS,
   openAppPermissionSettings,
-  SILENCE_AUTO_STOP_MS,
   startNativeRecognition,
   stopNativeRecognition,
   triggerOfflineHindiDownload,
@@ -86,8 +85,6 @@ interface RecipientDraft {
   destination: string;
 }
 
-const HOLD_TO_SPEAK_MS = 350;
-const INDIC_VOICE_ACTIVITY_THRESHOLD = 32;
 
 function parseRecipientAmount(value: string): number | null {
   const amount = Number(value);
@@ -185,12 +182,13 @@ export function AajScreen() {
   const isCorrectionSpeakRef = useRef(false);
   const micStartingRef = useRef(false);
   const micWasActiveAtPressInRef = useRef(false);
-  const micPressStartAtRef = useRef(0);
   const micCaptureStartedAtRef = useRef(0);
   const micPendingStopRef = useRef(false);
   const micHandledByPressInOutRef = useRef(false);
   const indicSilenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stopIndicOfflineSessionRef = useRef<() => Promise<void>>(async () => {});
+  const manuallyListeningRef = useRef(false);
+  const autoRestartMicRef = useRef<() => void>(() => {});
 
   // Confirm, Guard, Read-Back & Payment Clock state
   const [confirmSheetOpen, setConfirmSheetOpen] = useState(false);
@@ -759,14 +757,6 @@ export function AajScreen() {
     }
   }
 
-  function resetIndicSilenceTimer() {
-    clearIndicSilenceTimer();
-    indicSilenceTimerRef.current = setTimeout(() => {
-      if (!indicRecordingRef.current) return;
-      void stopIndicOfflineSessionRef.current();
-    }, SILENCE_AUTO_STOP_MS);
-  }
-
   async function startIndicOfflineSession(statusBanner?: string, handoffDelayMs = 0) {
     setMicErrorNote('');
     setMicStatusNote(statusBanner ?? adict.micModeOffline);
@@ -782,15 +772,11 @@ export function AajScreen() {
       await startIndicCapture({
         onLevelChange: (lvl) => {
           setMicLevel(lvl);
-          if (lvl >= INDIC_VOICE_ACTIVITY_THRESHOLD) {
-            resetIndicSilenceTimer();
-          }
         },
         onError: (msg) => setMicErrorNote(msg),
       });
       if (!indicRecordingRef.current) return;
       micCaptureStartedAtRef.current = Date.now();
-      resetIndicSilenceTimer();
       if (micPendingStopRef.current) {
         micPendingStopRef.current = false;
         await stopIndicOfflineSession();
@@ -841,6 +827,34 @@ export function AajScreen() {
   }
   stopIndicOfflineSessionRef.current = stopIndicOfflineSession;
 
+  // Keep restart closure fresh each render so onEnd always uses current settings/farmers
+  autoRestartMicRef.current = () => {
+    if (!manuallyListeningRef.current) {
+      setListening(false);
+      setMicOwner(null);
+      setMicLevel(0);
+      return;
+    }
+    const farmerContextual = farmers
+      .flatMap((f) => [f.nameEn, f.nameHi, f.village])
+      .filter(Boolean);
+    sessionTranscriptRef.current = '';
+    setMicOwner('aaj');
+    setListening(true);
+    try {
+      startNativeRecognition({
+        lang: settings.speechLang,
+        requiresOnDevice: speechCap.onDeviceSupported && speechCap.localeInstalledOffline,
+        contextualStrings: [...MANDI_CONTEXTUAL_STRINGS, ...farmerContextual],
+      });
+    } catch {
+      manuallyListeningRef.current = false;
+      setListening(false);
+      setMicOwner(null);
+      setMicLevel(0);
+    }
+  };
+
   // Native speech recognition events (Built-in main -> automatic AI4Bharat / Android offline fallback)
   useNativeSpeechEvents({
     activeOwnerId: 'aaj',
@@ -863,9 +877,12 @@ export function AajScreen() {
         return;
       }
       if (indicRecordingRef.current) return;
-      setListening(false);
-      setMicOwner(null);
-      setMicLevel(0);
+      const wasManualSession = manuallyListeningRef.current;
+      if (!wasManualSession) {
+        setListening(false);
+        setMicOwner(null);
+        setMicLevel(0);
+      }
       const finalText = rawTextRef.current.trim();
       if (finalText) {
         console.info('[VoiceRecognition] STT session ended', { text: finalText.slice(0, 120) });
@@ -878,6 +895,9 @@ export function AajScreen() {
         }
       }
       promptMissingFollowUp(finalText);
+      if (wasManualSession) {
+        setTimeout(() => autoRestartMicRef.current(), 300);
+      }
     },
     onError: (code, message) => {
       if (code === 'client' && !nativeCompatRetriedRef.current && !sessionTranscriptRef.current.trim()) {
@@ -1378,6 +1398,7 @@ export function AajScreen() {
   }
 
   async function stopActiveMic() {
+    manuallyListeningRef.current = false;
     micPendingStopRef.current = false;
     clearIndicSilenceTimer();
     if (pendingFallbackTimerRef.current) {
@@ -1398,6 +1419,7 @@ export function AajScreen() {
 
   async function beginMicCapture() {
     if (indicBusy || indicRecordingRef.current || listening) return;
+    manuallyListeningRef.current = true;
     sttAiSeqRef.current += 1;
     lastGeminiMatchedTextRef.current = '';
     setAiError('');
@@ -1536,7 +1558,6 @@ export function AajScreen() {
       return;
     }
     micWasActiveAtPressInRef.current = false;
-    micPressStartAtRef.current = Date.now();
     micCaptureStartedAtRef.current = 0;
     micPendingStopRef.current = false;
     setMicHeld(true);
@@ -1548,17 +1569,6 @@ export function AajScreen() {
     if (micWasActiveAtPressInRef.current) {
       micWasActiveAtPressInRef.current = false;
       void stopActiveMic();
-      return;
-    }
-    const heldMs = Date.now() - micPressStartAtRef.current;
-    const captureStarted =
-      micCaptureStartedAtRef.current > 0 || indicRecordingRef.current || listening;
-    if (heldMs >= HOLD_TO_SPEAK_MS && captureStarted) {
-      if (micStartingRef.current) {
-        micPendingStopRef.current = true;
-      } else {
-        void stopActiveMic();
-      }
     }
   }
 
